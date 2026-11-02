@@ -1,0 +1,8 @@
+# Maven
+target/
+*.class
+*.log
+
+# Environment variables
+.env
+.env.*
