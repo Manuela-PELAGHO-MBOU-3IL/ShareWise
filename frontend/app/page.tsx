@@ -7,7 +7,7 @@ export default function Home() {
   const [message, setMessage] = useState("Connexion au backend...");
 
   useEffect(() => {
-    fetch("http://localhost:8080/api/health")
+    fetch("/api/health")
       .then((response) => {
         if (!response.ok) {
           throw new Error("Erreur lors de la connexion");
