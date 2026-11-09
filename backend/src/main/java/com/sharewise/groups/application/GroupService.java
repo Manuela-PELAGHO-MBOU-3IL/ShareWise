@@ -2,12 +2,15 @@ package com.sharewise.groups.application;
 
 import com.sharewise.groups.domain.Group;
 import com.sharewise.groups.domain.Membership;
+import com.sharewise.groups.domain.Role;
 import com.sharewise.groups.domain.event.GroupCreated;
 import com.sharewise.groups.domain.event.MemberJoined;
+import com.sharewise.groups.domain.event.MemberLeft;
 import com.sharewise.groups.infrastructure.persistence.GroupEntity;
 import com.sharewise.groups.infrastructure.persistence.GroupRepository;
 import com.sharewise.shared.GroupId;
 import com.sharewise.shared.MemberId;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,10 +26,13 @@ public class GroupService {
 
     private final GroupRepository groups;
     private final ApplicationEventPublisher events;
+    private final ObjectProvider<MemberBalanceChecker> balanceChecker;
 
-    public GroupService(GroupRepository groups, ApplicationEventPublisher events) {
+    public GroupService(GroupRepository groups, ApplicationEventPublisher events,
+                        ObjectProvider<MemberBalanceChecker> balanceChecker) {
         this.groups = groups;
         this.events = events;
+        this.balanceChecker = balanceChecker;
     }
 
     @Transactional
@@ -48,6 +54,31 @@ public class GroupService {
 
         events.publishEvent(new MemberJoined(group.getId(), membership.getMemberId(), membership.getDisplayName()));
         return membership;
+    }
+
+    @Transactional
+    public Membership changeRole(GroupId groupId, MemberId memberId, Role newRole) {
+        Group group = getGroup(groupId);
+        Membership membership = group.changeRole(memberId, newRole);
+        groups.save(GroupEntity.fromDomain(group));
+        return membership;
+    }
+
+    // A member can only leave once all their debts in the group are settled.
+    @Transactional
+    public void removeMember(GroupId groupId, MemberId memberId) {
+        Group group = getGroup(groupId);
+        if (!group.isMember(memberId)) {
+            throw new IllegalArgumentException("Member not found in this group");
+        }
+        MemberBalanceChecker checker = balanceChecker.getIfAvailable();
+        if (checker != null && checker.hasOpenBalance(groupId, memberId)) {
+            throw new IllegalStateException("This member still has an open balance. Settle up before leaving the group.");
+        }
+        Membership removed = group.removeMember(memberId);
+        groups.save(GroupEntity.fromDomain(group));
+
+        events.publishEvent(new MemberLeft(group.getId(), removed.getMemberId()));
     }
 
     @Transactional(readOnly = true)

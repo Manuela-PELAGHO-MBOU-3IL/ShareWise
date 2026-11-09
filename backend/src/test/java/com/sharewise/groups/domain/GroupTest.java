@@ -1,5 +1,6 @@
 package com.sharewise.groups.domain;
 
+import com.sharewise.shared.MemberId;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -61,5 +62,59 @@ class GroupTest {
         Group group = Group.create("Coloc", "EUR", "Alice");
 
         assertThrows(UnsupportedOperationException.class, () -> group.getMemberships().clear());
+    }
+
+    @Test
+    void aMemberCanBePromotedToAdminAndBack() {
+        Group group = Group.create("Coloc", "EUR", "Alice");
+        Membership ben = group.addMember("Ben");
+
+        group.changeRole(ben.getMemberId(), Role.ADMIN);
+        assertEquals(Role.ADMIN, ben.getRole());
+
+        group.changeRole(ben.getMemberId(), Role.MEMBER);
+        assertEquals(Role.MEMBER, ben.getRole());
+    }
+
+    @Test
+    void theLastAdminCannotBeDemoted() {
+        Group group = Group.create("Coloc", "EUR", "Alice");
+        Membership alice = group.getMemberships().get(0);
+
+        assertThrows(IllegalStateException.class, () -> group.changeRole(alice.getMemberId(), Role.MEMBER));
+        assertEquals(Role.ADMIN, alice.getRole());
+    }
+
+    @Test
+    void aMemberCanBeRemoved() {
+        Group group = Group.create("Coloc", "EUR", "Alice");
+        Membership ben = group.addMember("Ben");
+
+        group.removeMember(ben.getMemberId());
+
+        assertFalse(group.isMember(ben.getMemberId()));
+        assertEquals(1, group.getMemberships().size());
+    }
+
+    @Test
+    void theLastAdminCannotBeRemovedButAnotherAdminCan() {
+        Group group = Group.create("Coloc", "EUR", "Alice");
+        Membership alice = group.getMemberships().get(0);
+        Membership ben = group.addMember("Ben");
+
+        assertThrows(IllegalStateException.class, () -> group.removeMember(alice.getMemberId()));
+
+        group.changeRole(ben.getMemberId(), Role.ADMIN);
+        group.removeMember(alice.getMemberId());
+        assertFalse(group.isMember(alice.getMemberId()));
+    }
+
+    @Test
+    void unknownMembersAreRejected() {
+        Group group = Group.create("Coloc", "EUR", "Alice");
+
+        assertThrows(IllegalArgumentException.class, () -> group.removeMember(MemberId.newId()));
+        assertThrows(IllegalArgumentException.class,
+                () -> group.changeRole(MemberId.newId(), Role.ADMIN));
     }
 }

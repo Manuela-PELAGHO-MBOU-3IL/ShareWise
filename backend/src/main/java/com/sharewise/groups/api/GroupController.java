@@ -4,18 +4,23 @@ import com.sharewise.groups.application.GroupNotFoundException;
 import com.sharewise.groups.application.GroupService;
 import com.sharewise.groups.domain.Group;
 import com.sharewise.groups.domain.Membership;
+import com.sharewise.groups.domain.Role;
 import com.sharewise.shared.GroupId;
+import com.sharewise.shared.MemberId;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -54,11 +59,40 @@ public class GroupController {
         return ResponseEntity.status(HttpStatus.CREATED).body(MemberResponse.from(membership));
     }
 
+    @PutMapping("/{groupId}/members/{memberId}/role")
+    public MemberResponse changeRole(@PathVariable String groupId, @PathVariable String memberId,
+                                     @RequestBody ChangeRoleRequest request) {
+        Membership membership = service.changeRole(GroupId.of(groupId), MemberId.of(memberId), parseRole(request.role()));
+        return MemberResponse.from(membership);
+    }
+
+    @DeleteMapping("/{groupId}/members/{memberId}")
+    public ResponseEntity<Void> removeMember(@PathVariable String groupId, @PathVariable String memberId) {
+        service.removeMember(GroupId.of(groupId), MemberId.of(memberId));
+        return ResponseEntity.noContent().build();
+    }
+
+    private static Role parseRole(String value) {
+        if (value == null || value.isBlank()) {
+            throw new IllegalArgumentException("Role must not be blank");
+        }
+        try {
+            return Role.valueOf(value.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("Unknown role: " + value);
+        }
+    }
+
     // ----- Error handling -----
 
     @ExceptionHandler(GroupNotFoundException.class)
     public ResponseEntity<Map<String, String>> notFound(GroupNotFoundException ex) {
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", ex.getMessage()));
+    }
+
+    @ExceptionHandler(IllegalStateException.class)
+    public ResponseEntity<Map<String, String>> conflict(IllegalStateException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", ex.getMessage()));
     }
 
     @ExceptionHandler(IllegalArgumentException.class)
@@ -72,6 +106,9 @@ public class GroupController {
     }
 
     public record AddMemberRequest(String displayName) {
+    }
+
+    public record ChangeRoleRequest(String role) {
     }
 
     public record MemberResponse(String id, String displayName, String role) {

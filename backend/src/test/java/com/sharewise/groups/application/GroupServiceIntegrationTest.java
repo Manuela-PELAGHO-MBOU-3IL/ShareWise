@@ -5,6 +5,7 @@ import com.sharewise.groups.domain.Membership;
 import com.sharewise.groups.domain.Role;
 import com.sharewise.groups.domain.event.GroupCreated;
 import com.sharewise.groups.domain.event.MemberJoined;
+import com.sharewise.groups.domain.event.MemberLeft;
 import com.sharewise.shared.GroupId;
 import com.sharewise.shared.MemberId;
 import org.junit.jupiter.api.Test;
@@ -75,5 +76,30 @@ class GroupServiceIntegrationTest {
 
         assertThrows(GroupNotFoundException.class, () -> service.getGroup(unknown));
         assertFalse(service.isMember(unknown, MemberId.newId()));
+    }
+
+    @Test
+    void removingAMemberSavesItAndPublishesMemberLeft() {
+        Group created = service.createGroup("Coloc", "EUR", "Alice");
+        Membership ben = service.addMember(created.getId(), "Ben");
+
+        service.removeMember(created.getId(), ben.getMemberId());
+
+        assertFalse(service.isMember(created.getId(), ben.getMemberId()));
+        assertTrue(events.stream(MemberLeft.class).anyMatch(e -> e.memberId().equals(ben.getMemberId())));
+    }
+
+    @Test
+    void roleChangesAreSaved() {
+        Group created = service.createGroup("Coloc", "EUR", "Alice");
+        Membership ben = service.addMember(created.getId(), "Ben");
+
+        service.changeRole(created.getId(), ben.getMemberId(), Role.ADMIN);
+
+        Membership reloaded = service.getGroup(created.getId()).getMemberships().stream()
+                .filter(m -> m.getMemberId().equals(ben.getMemberId()))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(Role.ADMIN, reloaded.getRole());
     }
 }

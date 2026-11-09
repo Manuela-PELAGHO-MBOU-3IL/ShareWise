@@ -59,6 +59,26 @@ public final class Group {
         return membership;
     }
 
+    // Changing or removing the last ADMIN is refused: a group must always keep one.
+    public Membership changeRole(MemberId memberId, Role newRole) {
+        Objects.requireNonNull(newRole, "role must not be null");
+        Membership membership = findMembership(memberId);
+        if (membership.isAdmin() && newRole != Role.ADMIN && adminCount() == 1) {
+            throw new IllegalStateException("A group must keep at least one admin. Make another member admin first.");
+        }
+        membership.changeRole(newRole);
+        return membership;
+    }
+
+    public Membership removeMember(MemberId memberId) {
+        Membership membership = findMembership(memberId);
+        if (membership.isAdmin() && adminCount() == 1) {
+            throw new IllegalStateException("The last admin cannot leave the group. Make another member admin first.");
+        }
+        memberships.remove(membership);
+        return membership;
+    }
+
     public boolean isMember(MemberId memberId) {
         return memberships.stream().anyMatch(m -> m.getMemberId().equals(memberId));
     }
@@ -78,6 +98,17 @@ public final class Group {
     // Read-only view: changes must go through the aggregate methods.
     public List<Membership> getMemberships() {
         return Collections.unmodifiableList(memberships);
+    }
+
+    private Membership findMembership(MemberId memberId) {
+        return memberships.stream()
+                .filter(m -> m.getMemberId().equals(memberId))
+                .findFirst()
+                .orElseThrow(() -> new IllegalArgumentException("Member not found in this group"));
+    }
+
+    private long adminCount() {
+        return memberships.stream().filter(Membership::isAdmin).count();
     }
 
     private void checkHasAdmin() {
