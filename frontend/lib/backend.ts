@@ -13,6 +13,9 @@ export async function forwardToBackend(path: string, init?: RequestInit): Promis
       headers: { "Content-Type": "application/json" },
       cache: "no-store",
     });
+    if (response.status === 204) {
+      return new NextResponse(null, { status: 204 });
+    }
     const body = await response.text();
     return new NextResponse(body, {
       status: response.status,
