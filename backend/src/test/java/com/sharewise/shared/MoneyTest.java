@@ -28,7 +28,7 @@ class MoneyTest {
 
         assertEquals(Money.of("15.00", "EUR"), ten.add(five));
         assertEquals(Money.of("5.00", "EUR"), ten.subtract(five));
-        assertEquals(Money.of("10.00", "EUR"), ten); // immuable : ten n'a pas change
+        assertEquals(Money.of("10.00", "EUR"), ten); // ten is unchanged (immutable)
     }
 
     @Test

@@ -4,9 +4,8 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * Shared Kernel - identifiant type d'un groupe (Value Object).
- * Il enveloppe un simple texte (UUID), mais le compilateur empeche
- * de confondre un MemberId avec un GroupId.
+ * Shared Kernel value object: typed identifier of a group.
+ * Wraps a plain string (UUID); the compiler prevents mixing up MemberId and GroupId.
  */
 public record GroupId(String value) {
 
@@ -17,12 +16,10 @@ public record GroupId(String value) {
         }
     }
 
-    /** Cree un nouvel identifiant unique. */
     public static GroupId newId() {
         return new GroupId(UUID.randomUUID().toString());
     }
 
-    /** Reconstruit un identifiant existant (ex. lu en base ou recu en JSON). */
     public static GroupId of(String value) {
         return new GroupId(value);
     }
