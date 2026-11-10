@@ -1,0 +1,38 @@
+/* Design tokens for the ShareWise app shell (groups and following pages). */
+.sw-app {
+  --sw-ink: #17251f;
+  --sw-muted: #5c6e65;
+  --sw-forest: #1f4e3d;
+  --sw-forest-strong: #163a2d;
+  --sw-mint: #e4efe9;
+  --sw-canvas: #f2f5f3;
+  --sw-line: #d5dfd9;
+  --sw-sun: #f2b134;
+  --sw-sun-soft: #fdf0d2;
+  --sw-danger: #a3352c;
+  --sw-danger-soft: #fbe9e7;
+
+  min-height: 100vh;
+  background: var(--sw-canvas);
+  color: var(--sw-ink);
+  font-family: var(--font-body), system-ui, sans-serif;
+}
+
+.sw-display {
+  font-family: var(--font-display), system-ui, sans-serif;
+  letter-spacing: -0.02em;
+}
+
+/* Briefly highlights a row that was just added, so the user sees what changed. */
+@keyframes sw-arrive {
+  from { background-color: var(--sw-sun-soft); }
+  to { background-color: transparent; }
+}
+
+.sw-arrive {
+  animation: sw-arrive 1.8s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sw-arrive { animation: none; }
+}
