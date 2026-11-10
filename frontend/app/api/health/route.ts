@@ -14,7 +14,7 @@ export async function GET() {
 
     if (!response.ok) {
       return NextResponse.json(
-        { error: "Le backend a répondu avec une erreur" },
+        { error: "The backend returned an error" },
         { status: response.status }
       );
     }
@@ -22,7 +22,7 @@ export async function GET() {
     const data = await response.json();
     return NextResponse.json(data); // on renvoie au navigateur ce que le backend a répondu
   } catch (error) {
-    console.error("Backend injoignable :", error);
-    return NextResponse.json({ error: "Backend injoignable" }, { status: 502 });
+    console.error("Backend is unreachable :", error);
+    return NextResponse.json({ error: "Backend is unreachable" }, { status: 502 });
   }
 }

@@ -51,7 +51,7 @@ export default function GroupDetail() {
     }
   }
 
-  async function handleToggleAdmin(member: Member) {
+  async function handleToggleAdministrator(member: Member) {
     if (!group) return;
     setBusyMemberId(member.id);
     setMemberError(null);
@@ -98,22 +98,22 @@ export default function GroupDetail() {
 
       {notFound && (
         <div className="mt-10 rounded-2xl border border-(--sw-line) bg-white px-6 py-14 text-center">
-          <p className="sw-display text-2xl font-bold">There is no group here</p>
+          <p className="sw-display text-2xl font-bold">Group not found</p>
           <p className="mx-auto mt-2 max-w-md text-(--sw-muted)">
-            This group does not exist or has been deleted. Go back to your groups to open another one or create a new one.
+            This group does not exist or has been deleted. Go back to your groups to open another one or create a new group.
           </p>
           <Link
             href="/groups"
             className="mt-6 inline-block rounded-lg bg-(--sw-forest) px-5 py-2.5 font-bold text-white hover:bg-(--sw-forest-strong) focus-visible:outline-3 focus-visible:outline-(--sw-sun)"
           >
-            Go to your groups
+            Back to groups
           </Link>
         </div>
       )}
 
       {loadError && (
         <div role="alert" className="mt-10 rounded-2xl border border-(--sw-line) bg-white px-6 py-12 text-center">
-          <p className="sw-display text-xl font-bold">This group could not be opened</p>
+          <p className="sw-display text-xl font-bold">Could not open this group</p>
           <p className="mt-1 text-(--sw-muted)">{loadError}</p>
         </div>
       )}
@@ -144,7 +144,7 @@ export default function GroupDetail() {
               </h2>
               <ul className="mt-4 divide-y divide-(--sw-line) overflow-hidden rounded-2xl border border-(--sw-line) bg-white">
                 {group.members.map((member, index) => {
-                  const isLastAdmin = member.role === "ADMIN" && adminCount === 1;
+                  const isLastAdministrator = member.role === "ADMIN" && adminCount === 1;
                   const busy = busyMemberId === member.id;
                   return (
                     <li
@@ -154,7 +154,7 @@ export default function GroupDetail() {
                       <Avatar name={member.displayName} index={index} />
                       <span className="flex-1 font-semibold">{member.displayName}</span>
                       {member.role === "ADMIN" && (
-                        <span className="rounded-full bg-(--sw-sun-soft) px-2.5 py-0.5 text-xs font-bold text-[#7a5300]">Admin</span>
+                        <span className="rounded-full bg-(--sw-sun-soft) px-2.5 py-0.5 text-xs font-bold text-[#7a5300]">Administrator</span>
                       )}
 
                       {confirmRemoveId === member.id ? (
@@ -180,9 +180,9 @@ export default function GroupDetail() {
                         <span className="flex items-center gap-1 text-sm">
                           <button
                             type="button"
-                            onClick={() => handleToggleAdmin(member)}
-                            disabled={busy || isLastAdmin}
-                            title={isLastAdmin ? "Make another member admin first" : undefined}
+                            onClick={() => handleToggleAdministrator(member)}
+                            disabled={busy || isLastAdministrator}
+                            title={isLastAdministrator ? "Make another member admin first" : undefined}
                             className="rounded-md px-3 py-1 font-semibold text-(--sw-forest) hover:bg-(--sw-mint) focus-visible:outline-2 focus-visible:outline-(--sw-forest) disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
                           >
                             {member.role === "ADMIN" ? "Remove admin" : "Make admin"}
@@ -193,8 +193,8 @@ export default function GroupDetail() {
                               setMemberError(null);
                               setConfirmRemoveId(member.id);
                             }}
-                            disabled={busy || isLastAdmin}
-                            title={isLastAdmin ? "Make another member admin first" : undefined}
+                            disabled={busy || isLastAdministrator}
+                            title={isLastAdministrator ? "Make another member admin first" : undefined}
                             className="rounded-md px-3 py-1 font-semibold text-(--sw-danger) hover:bg-(--sw-danger-soft) focus-visible:outline-2 focus-visible:outline-(--sw-danger) disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
                           >
                             Remove

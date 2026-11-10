@@ -14,7 +14,7 @@ export default function GroupsPage() {
 
   const [name, setName] = useState("");
   const [creatorName, setCreatorName] = useState("");
-  const [currency, setCurrency] = useState("EUR");
+  const [currency, setDevise] = useState("EUR");
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [lastCreatedId, setLastCreatedId] = useState<string | null>(null);
@@ -47,10 +47,10 @@ export default function GroupsPage() {
       {/* Group list */}
       <section aria-labelledby="groups-title">
         <h1 id="groups-title" className="sw-display text-4xl font-extrabold">
-          Your groups
+          My groups
         </h1>
         <p className="mt-2 max-w-prose text-(--sw-muted)">
-          One group per shared budget: your flat, a trip, a birthday dinner.
+          Create a group for any shared budget: a flat, a trip, or a dinner with friends.
         </p>
 
         <div className="mt-8 overflow-hidden rounded-2xl border border-(--sw-line) bg-white">
@@ -58,14 +58,14 @@ export default function GroupsPage() {
 
           {loadError && (
             <p role="alert" className="p-6 text-(--sw-danger)">
-              Groups could not be loaded: {loadError}. Check that the backend is running, then reload the page.
+              Could not load groups: {loadError}. Make sure the backend is running, then refresh the page.
             </p>
           )}
 
           {!loading && !loadError && groups.length === 0 && (
             <div className="px-6 py-14 text-center">
               <p className="sw-display text-xl font-bold">No groups yet</p>
-              <p className="mt-1 text-(--sw-muted)">Create your first group with the form on this page.</p>
+              <p className="mt-1 text-(--sw-muted)">Create your first group using the form.</p>
             </div>
           )}
 
@@ -97,7 +97,7 @@ export default function GroupsPage() {
       {/* Create form */}
       <aside className="lg:sticky lg:top-24 lg:self-start">
         <form onSubmit={handleCreate} className="rounded-2xl bg-(--sw-forest) p-6 text-white">
-          <h2 className="sw-display text-2xl font-bold">New group</h2>
+          <h2 className="sw-display text-2xl font-bold">Create a group</h2>
 
           <label className="mt-5 block text-sm font-medium" htmlFor="group-name">
             Group name
@@ -132,7 +132,7 @@ export default function GroupsPage() {
                 <button
                   key={code}
                   type="button"
-                  onClick={() => setCurrency(code)}
+                  onClick={() => setDevise(code)}
                   aria-pressed={currency === code}
                   className={`rounded-md py-1.5 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-(--sw-sun) ${
                     currency === code ? "bg-(--sw-sun) text-(--sw-ink)" : "text-white/80 hover:text-white"
@@ -155,9 +155,9 @@ export default function GroupsPage() {
             disabled={submitting}
             className="mt-6 w-full rounded-lg bg-(--sw-sun) py-2.5 font-bold text-(--sw-ink) hover:brightness-95 focus-visible:outline-3 focus-visible:outline-white disabled:opacity-60"
           >
-            {submitting ? "Creating group..." : "Create group"}
+            {submitting ? "Creating..." : "Create group"}
           </button>
-          <p className="mt-3 text-xs text-white/70">You will be the admin of this group.</p>
+          <p className="mt-3 text-xs text-white/70">You will be the administrator of this group.</p>
         </form>
       </aside>
     </main>
