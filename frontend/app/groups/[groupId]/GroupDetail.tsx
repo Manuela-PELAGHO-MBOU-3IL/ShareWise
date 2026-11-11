@@ -135,6 +135,12 @@ export default function GroupDetail() {
                 <dd className="sw-display text-2xl font-bold">{group.currency}</dd>
               </div>
             </dl>
+            <Link
+              href={`/groups/${group.id}/expenses`}
+              className="rounded-lg bg-(--sw-forest) px-5 py-2.5 font-bold text-white hover:bg-(--sw-forest-strong) focus-visible:outline-3 focus-visible:outline-(--sw-sun)"
+            >
+              Expenses
+            </Link>
           </header>
 
           <div className="mt-8 grid gap-10 lg:grid-cols-[1fr_340px]">
