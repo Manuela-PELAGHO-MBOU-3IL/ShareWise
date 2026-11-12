@@ -15,6 +15,7 @@ type Item = {
 const items: Item[] = [
   { label: "Dashboard", href: "/", icon: "dashboard" },
   { label: "Groups", href: "/groups", icon: "groups" },
+  { label: "Expenses", href: "/expenses", icon: "expenses" },
   { label: "Balances", href: "/#balances", icon: "balance" },
   { label: "Transfers", href: "/#transfers", icon: "transfer" },
   { label: "Settlements", href: "/#settlements", icon: "receipt" },
@@ -58,12 +59,18 @@ function AppShellContent({ children }: { children: ReactNode }) {
 
         <nav className="sw-nav" aria-label="Main navigation">
           {items.map((item) => {
+            const isExpensesPage =
+              pathname.startsWith("/expenses") ||
+              /^\/groups\/[^/]+\/expenses/.test(pathname);
+
             const active =
               item.href === "/"
                 ? pathname === "/"
-                : item.href === "/groups"
-                  ? pathname.startsWith("/groups")
-                  : false;
+                : item.icon === "groups"
+                  ? pathname.startsWith("/groups") && !isExpensesPage
+                  : item.icon === "expenses"
+                    ? isExpensesPage
+                    : false;
 
             return (
               <Link
@@ -135,6 +142,14 @@ function NavIcon({ name }: { name: string }) {
           <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
           <circle cx="9" cy="7" r="4" />
           <path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
+        </svg>
+      );
+
+    case "expenses":
+      return (
+        <svg {...common}>
+          <rect x="4" y="3" width="16" height="18" rx="2" />
+          <path d="M8 8h8M8 12h8M8 16h5" />
         </svg>
       );
 
