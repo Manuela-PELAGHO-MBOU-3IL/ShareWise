@@ -11,3 +11,6 @@
 # Operating system
 .DS_Store
 Thumbs.db
+
+# Local H2 database file
+backend/data/

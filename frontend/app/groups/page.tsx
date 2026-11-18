@@ -14,7 +14,6 @@ export default function GroupsPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [name, setName] = useState("");
-  const [creatorName, setCreatorName] = useState("");
   const [currency, setCurrency] = useState("EUR");
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -33,7 +32,7 @@ export default function GroupsPage() {
     setFormError(null);
 
     try {
-      const group = await createGroup(name, currency, creatorName);
+      const group = await createGroup(name, currency);
       setGroups((current) => [group, ...current]);
       setLastCreatedId(group.id);
       setName("");
@@ -68,7 +67,7 @@ export default function GroupsPage() {
             <div className="px-6 py-14 text-center">
               <p className="sw-display text-xl font-bold">No groups yet</p>
               <p className="mt-1 text-(--sw-muted)">
-                Create your first group using the form on this page.
+                Create your first group using the form on this page, or open an invitation link that a friend sent you.
               </p>
             </div>
           )}
@@ -119,19 +118,6 @@ export default function GroupsPage() {
             placeholder="Trip to Rome"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            maxLength={50}
-            required
-          />
-
-          <label className="mt-4 block text-sm font-medium" htmlFor="creator-name">
-            Your name
-          </label>
-          <input
-            id="creator-name"
-            className="mt-1.5 w-full rounded-lg border-0 bg-white px-3 py-2.5 text-(--sw-ink) placeholder:text-(--sw-muted) focus:outline-3 focus:outline-(--sw-sun)"
-            placeholder="Sarah"
-            value={creatorName}
-            onChange={(e) => setCreatorName(e.target.value)}
             maxLength={50}
             required
           />

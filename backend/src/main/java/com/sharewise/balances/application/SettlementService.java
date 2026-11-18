@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 @Service
@@ -57,6 +58,30 @@ public class SettlementService {
         settlements.save(new SettlementEntity(settlement));
         events.publishEvent(new SettlementDeclared(settlement.getId(), groupId, debtorId, creditorId, amount));
         return settlement;
+    }
+
+    // Only the member who owes the money can declare that they paid it.
+    @Transactional
+    public Settlement declareAs(String actorId, String groupId, String debtorId, String creditorId, BigDecimal amount) {
+        if (actorId == null || !actorId.equals(debtorId)) {
+            throw new IllegalArgumentException("Only the member who owes the money can declare this repayment");
+        }
+        return declare(groupId, debtorId, creditorId, amount);
+    }
+
+    // Repayments declared but not yet confirmed or rejected by the creditor.
+    @Transactional(readOnly = true)
+    public List<Settlement> pending(String groupId) {
+        return settlements.findByGroupIdAndStatus(groupId, Settlement.Status.PENDING).stream()
+                .map(SettlementEntity::toDomain)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public Settlement get(String id) {
+        return settlements.findById(id)
+                .map(SettlementEntity::toDomain)
+                .orElseThrow(() -> new IllegalArgumentException("Settlement not found: " + id));
     }
 
     @Transactional

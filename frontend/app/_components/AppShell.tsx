@@ -2,9 +2,10 @@
 "use client";
 
 import Link from "next/link";
-import { Suspense } from "react";
+import { Suspense, useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
+import UserMenu from "./UserMenu";
 
 type Item = {
   label: string;
@@ -20,6 +21,29 @@ const items: Item[] = [
   { label: "Transfers", href: "/#transfers", icon: "transfer" },
   { label: "Settlements", href: "/#settlements", icon: "receipt" },
 ];
+
+// Balances, Transfers and Settlements are sections of the dashboard ("/#balances"...).
+// The URL hash tells which one was chosen; usePathname() does not include it.
+const HASH_CHANGED = "sharewise:hash-changed";
+
+function subscribeToHash(onChange: () => void) {
+  window.addEventListener("hashchange", onChange);
+  window.addEventListener("popstate", onChange);
+  window.addEventListener(HASH_CHANGED, onChange);
+  return () => {
+    window.removeEventListener("hashchange", onChange);
+    window.removeEventListener("popstate", onChange);
+    window.removeEventListener(HASH_CHANGED, onChange);
+  };
+}
+
+// Next.js updates the URL after the click handler, so the check runs right after.
+function announceNavigation() {
+  setTimeout(() => window.dispatchEvent(new Event(HASH_CHANGED)), 0);
+}
+
+// Pages shown without the sidebar: login, sign-up and invitation links.
+const STANDALONE_PAGES = ["/login", "/register", "/invite"];
 
 export default function AppShell({ children }: { children: ReactNode }) {
   return (
@@ -39,11 +63,16 @@ export default function AppShell({ children }: { children: ReactNode }) {
 
 function AppShellContent({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const hash = useSyncExternalStore(subscribeToHash, () => window.location.hash, () => "");
+
+  if (STANDALONE_PAGES.some((page) => pathname.startsWith(page))) {
+    return <>{children}</>;
+  }
 
   return (
     <div className="sw-shell">
       <aside className="sw-sidebar">
-        <Link href="/" className="sw-brand" aria-label="ShareWise home">
+        <Link href="/" onClick={announceNavigation} className="sw-brand" aria-label="ShareWise home">
           <span className="sw-brand-mark" aria-hidden="true">
             ◈
           </span>
@@ -62,10 +91,13 @@ function AppShellContent({ children }: { children: ReactNode }) {
             const isExpensesPage =
               pathname.startsWith("/expenses") ||
               /^\/groups\/[^/]+\/expenses/.test(pathname);
+            const sectionHash = item.href.includes("#") ? item.href.slice(item.href.indexOf("#")) : null;
+            const onDashboardSection = pathname === "/" && items.some((i) => i.href === `/${hash}`);
 
-            const active =
-              item.href === "/"
-                ? pathname === "/"
+            const active = sectionHash
+              ? pathname === "/" && hash === sectionHash
+              : item.href === "/"
+                ? pathname === "/" && !onDashboardSection
                 : item.icon === "groups"
                   ? pathname.startsWith("/groups") && !isExpensesPage
                   : item.icon === "expenses"
@@ -76,6 +108,7 @@ function AppShellContent({ children }: { children: ReactNode }) {
               <Link
                 key={item.label}
                 href={item.href}
+                onClick={announceNavigation}
                 className={`sw-nav-link${active ? " is-active" : ""}`}
                 aria-current={active ? "page" : undefined}
               >
@@ -100,10 +133,7 @@ function AppShellContent({ children }: { children: ReactNode }) {
             <strong>Manage your shared expenses</strong>
           </div>
 
-          <span className="sw-status">
-            <i />
-            Application
-          </span>
+          <UserMenu />
         </header>
 
         <main className="sw-content">{children}</main>
