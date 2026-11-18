@@ -6,7 +6,7 @@ import jakarta.persistence.Embeddable;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 
-/** One row of the groups_membership table. */
+/** One row of the groups_membership table. account_id is empty for a guest. */
 @Embeddable
 public class MembershipEmbeddable {
 
@@ -20,13 +20,17 @@ public class MembershipEmbeddable {
     @Column(name = "member_role", nullable = false, length = 10)
     private Role role;
 
+    @Column(name = "account_id", length = 36)
+    private String accountId;
+
     protected MembershipEmbeddable() {
     }
 
-    public MembershipEmbeddable(String memberId, String displayName, Role role) {
+    public MembershipEmbeddable(String memberId, String displayName, Role role, String accountId) {
         this.memberId = memberId;
         this.displayName = displayName;
         this.role = role;
+        this.accountId = accountId;
     }
 
     public String getMemberId() {
@@ -39,5 +43,9 @@ public class MembershipEmbeddable {
 
     public Role getRole() {
         return role;
+    }
+
+    public String getAccountId() {
+        return accountId;
     }
 }

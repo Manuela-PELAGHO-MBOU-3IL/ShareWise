@@ -1,10 +1,14 @@
 // Types and browser-side API calls for the groups module.
 // The browser only talks to the Next.js routes in app/api/groups (BFF pattern).
+import { ApiError, jsonRequest, readResponse } from "./http";
+
+export { ApiError };
 
 export type Member = {
   id: string;
   displayName: string;
   role: "ADMIN" | "MEMBER";
+  hasAccount: boolean; // false: a guest added by name, who can join later with an invitation
 };
 
 export type Group = {
@@ -12,22 +16,27 @@ export type Group = {
   name: string;
   currency: string;
   members: Member[];
+  myMemberId: string | null; // which member the logged-in user is in this group
 };
 
-// Error that keeps the HTTP status, so pages can tell "not found" apart from real failures.
-export class ApiError extends Error {
-  constructor(message: string, readonly status: number) {
-    super(message);
-  }
-}
+export type Invitation = {
+  code: string;
+  guestMemberId: string | null;
+  guestName: string | null;
+  invitedByName: string | null;
+  expiresAt: string;
+};
 
-async function readResponse<T>(response: Response): Promise<T> {
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    throw new ApiError(data.error ?? `Request failed (${response.status})`, response.status);
-  }
-  return data as T;
-}
+export type InvitationPreview = {
+  code: string;
+  groupId: string;
+  groupName: string;
+  currency: string;
+  memberCount: number;
+  guestName: string | null;
+  invitedByName: string | null;
+  status: "PENDING" | "EXPIRED" | "ACCEPTED" | "REVOKED";
+};
 
 export async function fetchGroups(): Promise<Group[]> {
   return readResponse<Group[]>(await fetch("/api/groups", { cache: "no-store" }));
@@ -37,34 +46,55 @@ export async function fetchGroup(groupId: string): Promise<Group> {
   return readResponse<Group>(await fetch(`/api/groups/${groupId}`, { cache: "no-store" }));
 }
 
-export async function createGroup(name: string, currency: string, creatorName: string): Promise<Group> {
-  const response = await fetch("/api/groups", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ name, currency, creatorName }),
-  });
-  return readResponse<Group>(response);
+export async function createGroup(name: string, currency: string): Promise<Group> {
+  return readResponse<Group>(await fetch("/api/groups", jsonRequest("POST", { name, currency })));
 }
 
+// ----- Members -----
+
 export async function addMember(groupId: string, displayName: string): Promise<Member> {
-  const response = await fetch(`/api/groups/${groupId}/members`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ displayName }),
-  });
-  return readResponse<Member>(response);
+  return readResponse<Member>(await fetch(`/api/groups/${groupId}/members`, jsonRequest("POST", { displayName })));
+}
+
+export async function renameMember(groupId: string, memberId: string, displayName: string): Promise<Member> {
+  return readResponse<Member>(
+    await fetch(`/api/groups/${groupId}/members/${memberId}`, jsonRequest("PUT", { displayName })),
+  );
 }
 
 export async function changeMemberRole(groupId: string, memberId: string, role: Member["role"]): Promise<Member> {
-  const response = await fetch(`/api/groups/${groupId}/members/${memberId}/role`, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ role }),
-  });
-  return readResponse<Member>(response);
+  return readResponse<Member>(
+    await fetch(`/api/groups/${groupId}/members/${memberId}/role`, jsonRequest("PUT", { role })),
+  );
 }
 
 export async function removeMember(groupId: string, memberId: string): Promise<void> {
-  const response = await fetch(`/api/groups/${groupId}/members/${memberId}`, { method: "DELETE" });
-  await readResponse<unknown>(response);
+  await readResponse<void>(await fetch(`/api/groups/${groupId}/members/${memberId}`, { method: "DELETE" }));
+}
+
+// ----- Invitations -----
+
+export async function fetchInvitations(groupId: string): Promise<Invitation[]> {
+  return readResponse<Invitation[]>(await fetch(`/api/groups/${groupId}/invitations`, { cache: "no-store" }));
+}
+
+// memberId: invite a guest to take over their place; null: invite a new person.
+export async function createInvitation(groupId: string, memberId: string | null): Promise<Invitation> {
+  return readResponse<Invitation>(await fetch(`/api/groups/${groupId}/invitations`, jsonRequest("POST", { memberId })));
+}
+
+export async function revokeInvitation(groupId: string, code: string): Promise<void> {
+  await readResponse<void>(await fetch(`/api/groups/${groupId}/invitations/${code}`, { method: "DELETE" }));
+}
+
+export async function fetchInvitationPreview(code: string): Promise<InvitationPreview> {
+  return readResponse<InvitationPreview>(await fetch(`/api/invitations/${code}`, { cache: "no-store" }));
+}
+
+export async function acceptInvitation(code: string): Promise<Group> {
+  return readResponse<Group>(await fetch(`/api/invitations/${code}/accept`, { method: "POST" }));
+}
+
+export function invitationLink(code: string): string {
+  return `${window.location.origin}/invite/${code}`;
 }

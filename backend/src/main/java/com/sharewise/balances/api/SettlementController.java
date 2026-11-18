@@ -1,8 +1,10 @@
-
 package com.sharewise.balances.api;
 
 import com.sharewise.balances.application.SettlementService;
 import com.sharewise.balances.domain.Settlement;
+import com.sharewise.groups.application.GroupService;
+import com.sharewise.identity.application.CurrentAccount;
+import com.sharewise.shared.GroupId;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
@@ -12,14 +14,22 @@ import jakarta.validation.constraints.NotNull;
 import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
+import java.util.List;
 
+/**
+ * Repayments between two members.
+ * The acting member is the logged-in account's member in the group (never taken from the request body):
+ * the debtor declares a repayment, the creditor confirms or rejects it.
+ */
 @RestController
 public class SettlementController {
 
     private final SettlementService service;
+    private final GroupService groups;
 
-    public SettlementController(SettlementService service) {
+    public SettlementController(SettlementService service, GroupService groups) {
         this.service = service;
+        this.groups = groups;
     }
 
     public record DeclareRequest(
@@ -28,10 +38,6 @@ public class SettlementController {
             @NotNull
             @DecimalMin("0.01")
             BigDecimal amount
-    ) {}
-
-    public record DecisionRequest(
-            @NotBlank String actorId
     ) {}
 
     public record SettlementResponse(
@@ -55,14 +61,28 @@ public class SettlementController {
     }
 
     /**
-     * Declare a repayment.
+     * Repayments waiting for the creditor's decision.
+     */
+    @GetMapping("/groups/{groupId}/settlements")
+    public List<SettlementResponse> pending(
+            @RequestAttribute(CurrentAccount.REQUEST_ATTRIBUTE) CurrentAccount me,
+            @PathVariable String groupId
+    ) {
+        actor(groupId, me);
+        return service.pending(groupId).stream().map(SettlementResponse::from).toList();
+    }
+
+    /**
+     * Declare a repayment: only the debtor can do it.
      */
     @PostMapping("/groups/{groupId}/settlements")
     public SettlementResponse declare(
+            @RequestAttribute(CurrentAccount.REQUEST_ATTRIBUTE) CurrentAccount me,
             @PathVariable String groupId,
             @Valid @RequestBody DeclareRequest request
     ) {
-        Settlement settlement = service.declare(
+        Settlement settlement = service.declareAs(
+                actor(groupId, me),
                 groupId,
                 request.debtorId(),
                 request.creditorId(),
@@ -73,36 +93,31 @@ public class SettlementController {
     }
 
     /**
-     * Confirm a repayment.
-     * Only the creditor should be allowed to confirm it.
+     * Confirm a repayment: only the creditor can do it.
      */
     @PostMapping("/settlements/{id}/confirm")
     public SettlementResponse confirm(
-            @PathVariable String id,
-            @Valid @RequestBody DecisionRequest request
+            @RequestAttribute(CurrentAccount.REQUEST_ATTRIBUTE) CurrentAccount me,
+            @PathVariable String id
     ) {
-        Settlement settlement = service.confirm(
-                id,
-                request.actorId()
-        );
-
-        return SettlementResponse.from(settlement);
+        String groupId = service.get(id).getGroupId();
+        return SettlementResponse.from(service.confirm(id, actor(groupId, me)));
     }
 
     /**
-     * Reject a repayment.
-     * Only the creditor should be allowed to reject it.
+     * Reject a repayment: only the creditor can do it.
      */
     @PostMapping("/settlements/{id}/reject")
     public SettlementResponse reject(
-            @PathVariable String id,
-            @Valid @RequestBody DecisionRequest request
+            @RequestAttribute(CurrentAccount.REQUEST_ATTRIBUTE) CurrentAccount me,
+            @PathVariable String id
     ) {
-        Settlement settlement = service.reject(
-                id,
-                request.actorId()
-        );
+        String groupId = service.get(id).getGroupId();
+        return SettlementResponse.from(service.reject(id, actor(groupId, me)));
+    }
 
-        return SettlementResponse.from(settlement);
+    // The member id of the logged-in account in this group (403 if not a member).
+    private String actor(String groupId, CurrentAccount me) {
+        return groups.memberIdOf(GroupId.of(groupId), me.accountId()).value();
     }
 }
