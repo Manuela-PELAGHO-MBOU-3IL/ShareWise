@@ -19,4 +19,15 @@ class SettlementTest {
         s.reject("creditor");
         assertThrows(IllegalStateException.class,()->s.confirm("creditor"));
     }
+    @Test void newSettlementIsACashRepaymentWaitingForConfirmation() {
+        Settlement s=new Settlement("g1","debtor","creditor",new BigDecimal("12.50"));
+        assertEquals(Settlement.Method.CASH,s.getMethod());
+        assertEquals(Settlement.Status.PENDING,s.getStatus());
+    }
+    @Test void cardPaymentIsConfirmedFromTheStart() {
+        Settlement s=Settlement.paidByCard("g1","debtor","creditor",new BigDecimal("12.50"));
+        assertEquals(Settlement.Method.CARD,s.getMethod());
+        assertEquals(Settlement.Status.CONFIRMED,s.getStatus());
+        assertThrows(IllegalStateException.class,()->s.confirm("creditor"));
+    }
 }
