@@ -1,5 +1,6 @@
 package com.sharewise.balances.application;
 
+import com.sharewise.balances.domain.NotificationType;
 import com.sharewise.balances.infrastructure.persistence.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -13,8 +14,9 @@ public class ExpenseEventHandler {
     private final ExpenseContributionRepository contributions;
     private final MemberBalanceRepository balances;
     private final LedgerEntryRepository entries;
-    public ExpenseEventHandler(ExpenseBalanceStateRepository states, ExpenseContributionRepository contributions, MemberBalanceRepository balances, LedgerEntryRepository entries) {
-        this.states=states; this.contributions=contributions; this.balances=balances; this.entries=entries;
+    private final NotificationService notifications;
+    public ExpenseEventHandler(ExpenseBalanceStateRepository states, ExpenseContributionRepository contributions, MemberBalanceRepository balances, LedgerEntryRepository entries, NotificationService notifications) {
+        this.states=states; this.contributions=contributions; this.balances=balances; this.entries=entries; this.notifications=notifications;
     }
     @Transactional
     public void expenseRecorded(String groupId,String expenseId,long version,Map<String,BigDecimal> netAmounts) { apply(groupId,expenseId,version,netAmounts,false,"RECORDED"); }
@@ -36,6 +38,8 @@ public class ExpenseEventHandler {
         if(state!=null && !state.isActive() && !correction) throw new IllegalArgumentException("Deleted expense cannot be recorded again");
         if(state!=null && state.isActive()) reverseExisting(groupId,expenseId,"REVERSED");
         addToBalances(groupId,amounts); append(groupId,expenseId,amounts,type);
+        // Every member whose balance changes is told about it (the amount is their share of the change, + or -).
+        amounts.forEach((member,delta)->{ if(delta.signum()!=0) notifications.send(groupId,member,correction?NotificationType.EXPENSE_UPDATED:NotificationType.EXPENSE_ADDED,null,delta); });
         contributions.deleteByGroupIdAndExpenseId(groupId,expenseId);
         amounts.forEach((member,amount)->contributions.save(new ExpenseContributionEntity(groupId,expenseId,member,amount)));
         if(state==null) states.save(new ExpenseBalanceStateEntity(groupId,expenseId,version,true)); else state.update(version,true);

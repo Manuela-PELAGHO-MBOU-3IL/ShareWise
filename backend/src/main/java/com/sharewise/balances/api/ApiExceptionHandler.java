@@ -1,5 +1,6 @@
 package com.sharewise.balances.api;
 
+import com.sharewise.balances.application.PaymentDeclinedException;
 import com.sharewise.groups.application.GroupNotFoundException;
 import com.sharewise.groups.domain.NotAllowedException;
 import org.springframework.http.HttpStatus;
@@ -22,6 +23,11 @@ public class ApiExceptionHandler {
     @ExceptionHandler(NotAllowedException.class)
     public ResponseEntity<Map<String,String>> forbidden(NotAllowedException ex) {
         return ResponseEntity.status(HttpStatus.FORBIDDEN).body(Map.of("error", ex.getMessage()));
+    }
+    // The bank refused the card: 402 Payment Required, nothing was recorded.
+    @ExceptionHandler(PaymentDeclinedException.class)
+    public ResponseEntity<Map<String,String>> paymentDeclined(PaymentDeclinedException ex) {
+        return ResponseEntity.status(HttpStatus.PAYMENT_REQUIRED).body(Map.of("error", ex.getMessage()));
     }
     @ExceptionHandler(IllegalStateException.class)
     public ResponseEntity<Map<String,String>> conflict(IllegalStateException ex) {
