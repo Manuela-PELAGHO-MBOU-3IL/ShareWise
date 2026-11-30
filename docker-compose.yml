@@ -1,0 +1,54 @@
+# Lancer toute l'application :  docker compose up --build
+# Arreter :                      docker compose down        (ajouter -v pour effacer aussi la base)
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: sharewise
+      POSTGRES_USER: sharewise
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-sharewise}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      # 5433 cote PC pour ne pas entrer en conflit avec le PostgreSQL installe sur Windows (5432)
+      - "5433:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sharewise -d sharewise"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: postgres
+      SHAREWISE_DB_URL: jdbc:postgresql://db:5432/sharewise
+      SHAREWISE_DB_USER: sharewise
+      SHAREWISE_DB_PASSWORD: ${DB_PASSWORD:-sharewise}
+    ports:
+      - "8080:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/api/health || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 40s
+
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      BACKEND_URL: http://backend:8080
+    ports:
+      - "3000:3000"
+
+volumes:
+  pgdata:
