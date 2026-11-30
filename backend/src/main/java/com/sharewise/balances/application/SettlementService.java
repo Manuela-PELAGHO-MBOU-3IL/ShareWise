@@ -68,6 +68,7 @@ public class SettlementService {
         settlements.save(new SettlementEntity(settlement));
         events.publishEvent(new SettlementDeclared(settlement.getId(), groupId, debtorId, creditorId, amount));
         events.publishEvent(new SettlementConfirmed(settlement.getId(), groupId, debtorId, creditorId, amount));
+        notifications.send(groupId, creditorId, NotificationType.CARD_PAID, debtorId, amount);
         return settlement;
     }
 
@@ -85,7 +86,6 @@ public class SettlementService {
         events.publishEvent(new SettlementDeclared(settlement.getId(), groupId, debtorId, creditorId, amount));
         events.publishEvent(new SettlementConfirmed(settlement.getId(), groupId, debtorId, creditorId, amount));
         notifications.send(groupId, debtorId, NotificationType.CASH_CONFIRMED, creditorId, amount);
-        notifications.send(groupId, creditorId, NotificationType.CARD_PAID, debtorId, amount);
         return settlement;
     }
 
