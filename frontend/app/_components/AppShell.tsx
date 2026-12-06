@@ -22,7 +22,6 @@ const items: Item[] = [
   { label: "Balances", href: "/", icon: "balance" },
 ];
 
-// Pages shown without the sidebar: login, sign-up and invitation links.
 const STANDALONE_PAGES = ["/login", "/register", "/invite"];
 
 export default function AppShell({ children }: { children: ReactNode }) {
@@ -48,32 +47,45 @@ function AppShellContent({ children }: { children: ReactNode }) {
   const refreshUnreadCount = useCallback(async () => {
     try {
       const groups = await fetchGroups();
+
       const notificationLists = await Promise.all(
         groups.map(async (group) => {
           const response = await fetch(
             `/api/groups/${encodeURIComponent(group.id)}/notifications`,
             { cache: "no-store" },
           );
+
           return readResponse<Array<{ read: boolean }>>(response);
         }),
       );
+
       setUnreadCount(
         notificationLists.reduce(
-          (total, notifications) => total + notifications.filter((notification) => !notification.read).length,
+          (total, notifications) =>
+            total +
+            notifications.filter((notification) => !notification.read).length,
           0,
         ),
       );
     } catch {
-      // Keep the navigation usable if notifications are temporarily unavailable.
+      // Keep navigation usable if notifications are temporarily unavailable.
     }
   }, []);
 
   useEffect(() => {
-    if (STANDALONE_PAGES.some((page) => pathname.startsWith(page))) return;
+    if (STANDALONE_PAGES.some((page) => pathname.startsWith(page))) {
+      return;
+    }
 
-    void refreshUnreadCount();
-    const intervalId = window.setInterval(() => void refreshUnreadCount(), 15000);
-    const handleFocus = () => void refreshUnreadCount();
+    const intervalId = window.setInterval(
+      () => void refreshUnreadCount(),
+      15000,
+    );
+
+    const handleFocus = () => {
+      void refreshUnreadCount();
+    };
+
     window.addEventListener("focus", handleFocus);
 
     return () => {
@@ -108,26 +120,28 @@ function AppShellContent({ children }: { children: ReactNode }) {
             const isExpensesPage =
               pathname.startsWith("/expenses") ||
               /^\/groups\/[^/]+\/expenses/.test(pathname);
-            const active = item.icon === "notifications"
-              ? pathname.startsWith("/notifications")
-              : item.icon === "balance"
-                ? pathname === "/"
-                : item.icon === "groups"
-                  ? pathname.startsWith("/groups") && !isExpensesPage
-                  : item.icon === "expenses"
-                    ? isExpensesPage
-                    : false;
+
+            const active =
+              item.icon === "notifications"
+                ? pathname.startsWith("/notifications")
+                : item.icon === "balance"
+                  ? pathname === "/"
+                  : item.icon === "groups"
+                    ? pathname.startsWith("/groups") && !isExpensesPage
+                    : item.icon === "expenses"
+                      ? isExpensesPage
+                      : false;
 
             return (
               <Link
                 key={item.label}
                 href={item.href}
-               
                 className={`sw-nav-link${active ? " is-active" : ""}`}
                 aria-current={active ? "page" : undefined}
               >
                 <NavIcon name={item.icon} />
                 <span>{item.label}</span>
+
                 {item.icon === "notifications" && unreadCount > 0 && (
                   <span
                     className="sw-notification-badge"
