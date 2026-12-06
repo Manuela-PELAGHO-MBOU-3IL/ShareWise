@@ -2,10 +2,12 @@
 "use client";
 
 import Link from "next/link";
-import { Suspense } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import UserMenu from "./UserMenu";
+import { fetchGroups } from "@/lib/groups";
+import { readResponse } from "@/lib/http";
 
 type Item = {
   label: string;
@@ -16,7 +18,8 @@ type Item = {
 const items: Item[] = [
   { label: "Groups", href: "/groups", icon: "groups" },
   { label: "Expenses", href: "/expenses", icon: "expenses" },
-  { label: "Balances", href: "/#balances", icon: "balance" },
+  { label: "Notifications", href: "/notifications", icon: "notifications" },
+  { label: "Balances", href: "/", icon: "balance" },
 ];
 
 // Pages shown without the sidebar: login, sign-up and invitation links.
@@ -40,6 +43,44 @@ export default function AppShell({ children }: { children: ReactNode }) {
 
 function AppShellContent({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  const refreshUnreadCount = useCallback(async () => {
+    try {
+      const groups = await fetchGroups();
+      const notificationLists = await Promise.all(
+        groups.map(async (group) => {
+          const response = await fetch(
+            `/api/groups/${encodeURIComponent(group.id)}/notifications`,
+            { cache: "no-store" },
+          );
+          return readResponse<Array<{ read: boolean }>>(response);
+        }),
+      );
+      setUnreadCount(
+        notificationLists.reduce(
+          (total, notifications) => total + notifications.filter((notification) => !notification.read).length,
+          0,
+        ),
+      );
+    } catch {
+      // Keep the navigation usable if notifications are temporarily unavailable.
+    }
+  }, []);
+
+  useEffect(() => {
+    if (STANDALONE_PAGES.some((page) => pathname.startsWith(page))) return;
+
+    void refreshUnreadCount();
+    const intervalId = window.setInterval(() => void refreshUnreadCount(), 15000);
+    const handleFocus = () => void refreshUnreadCount();
+    window.addEventListener("focus", handleFocus);
+
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener("focus", handleFocus);
+    };
+  }, [pathname, refreshUnreadCount]);
 
   if (STANDALONE_PAGES.some((page) => pathname.startsWith(page))) {
     return <>{children}</>;
@@ -67,11 +108,11 @@ function AppShellContent({ children }: { children: ReactNode }) {
             const isExpensesPage =
               pathname.startsWith("/expenses") ||
               /^\/groups\/[^/]+\/expenses/.test(pathname);
-            const sectionHash = item.href.includes("#") ? item.href.slice(item.href.indexOf("#")) : null;
-            // Balances is the home page now: it is active on "/" with or without the #balances hash.
-            const active = sectionHash
-              ? pathname === "/"
-              : item.icon === "groups"
+            const active = item.icon === "notifications"
+              ? pathname.startsWith("/notifications")
+              : item.icon === "balance"
+                ? pathname === "/"
+                : item.icon === "groups"
                   ? pathname.startsWith("/groups") && !isExpensesPage
                   : item.icon === "expenses"
                     ? isExpensesPage
@@ -87,6 +128,14 @@ function AppShellContent({ children }: { children: ReactNode }) {
               >
                 <NavIcon name={item.icon} />
                 <span>{item.label}</span>
+                {item.icon === "notifications" && unreadCount > 0 && (
+                  <span
+                    className="sw-notification-badge"
+                    aria-label={`${unreadCount} unread notification${unreadCount === 1 ? "" : "s"}`}
+                  >
+                    {unreadCount > 99 ? "99+" : unreadCount}
+                  </span>
+                )}
               </Link>
             );
           })}
@@ -153,6 +202,14 @@ function NavIcon({ name }: { name: string }) {
         <svg {...common}>
           <rect x="4" y="3" width="16" height="18" rx="2" />
           <path d="M8 8h8M8 12h8M8 16h5" />
+        </svg>
+      );
+
+    case "notifications":
+      return (
+        <svg {...common}>
+          <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
+          <path d="M10 21h4" />
         </svg>
       );
 

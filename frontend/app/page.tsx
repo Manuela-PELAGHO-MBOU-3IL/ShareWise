@@ -18,15 +18,6 @@ type HistoryItem = {
 
 type PaymentMethod = "CASH" | "CARD";
 
-type NotificationItem = {
-  id: string;
-  type: "CASH_DECLARED" | "CASH_CONFIRMED" | "CASH_REJECTED" | "CARD_PAID" | "EXPENSE_ADDED" | "EXPENSE_UPDATED";
-  otherId: string | null;
-  amount: number;
-  createdAt: string;
-  read: boolean;
-};
-
 type Settlement = {
   id: string;
   groupId: string;
@@ -55,8 +46,6 @@ export default function Home() {
   const [transfers, setTransfers] = useState<Transfer[]>([]);
   const [pending, setPending] = useState<Settlement[]>([]);
   const [history, setHistory] = useState<HistoryItem[]>([]);
-  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
-  const [showAllNotifications, setShowAllNotifications] = useState(false);
   // Payment method chosen by the user for each debt (nothing is chosen for them).
   const [methods, setMethods] = useState<Record<string, PaymentMethod | undefined>>({});
 
@@ -118,18 +107,16 @@ export default function Home() {
 
     try {
       const encoded = encodeURIComponent(id);
-      const [balanceData, transferData, pendingData, historyData, notificationData] = await Promise.all([
+      const [balanceData, transferData, pendingData, historyData] = await Promise.all([
         api<Record<string, number>>(`/api/groups/${encoded}/balances`),
         api<Transfer[]>(`/api/groups/${encoded}/transfers`),
         api<Settlement[]>(`/api/groups/${encoded}/settlements`),
         api<HistoryItem[]>(`/api/groups/${encoded}/settlements/history`),
-        api<NotificationItem[]>(`/api/groups/${encoded}/notifications`),
       ]);
       setBalances(balanceData);
       setTransfers(transferData);
       setPending(pendingData);
       setHistory(historyData);
-      setNotifications(notificationData);
     } catch (e) {
       if (!silent) setError(e instanceof Error ? e.message : "Failed to load group data.");
     } finally {
@@ -155,37 +142,6 @@ export default function Home() {
     // loadGroup only uses setters and the id passed to it: restarting the timer when these values change is enough.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [groupId, busyKey, cardFor]);
-
-  const unreadCount = notifications.filter((n) => !n.read).length;
-
-  // The text is built here from the facts stored by the backend (type, other member, amount).
-  function notificationText(n: NotificationItem) {
-    const who = n.otherId ? memberName(n.otherId) : "Someone";
-    const signed = `${n.amount >= 0 ? "+" : "-"}${money(Math.abs(n.amount))}`;
-    switch (n.type) {
-      case "CASH_DECLARED":
-        return `${who} says they paid you ${money(n.amount)} in cash. Confirm it once you have the money.`;
-      case "CASH_CONFIRMED":
-        return `${who} confirmed that they received your ${money(n.amount)} cash payment.`;
-      case "CASH_REJECTED":
-        return `${who} says they did not receive your ${money(n.amount)} cash payment. The debt stays open.`;
-      case "CARD_PAID":
-        return `${who} paid you ${money(n.amount)} by bank card.`;
-      case "EXPENSE_ADDED":
-        return `A new expense was added. Your balance changes by ${signed}.`;
-      case "EXPENSE_UPDATED":
-        return `An expense was corrected. Your balance changes by ${signed}.`;
-    }
-  }
-
-  async function markAllNotificationsRead() {
-    try {
-      await api<unknown>(`/api/groups/${encodeURIComponent(groupId)}/notifications/read-all`, { method: "POST" });
-      setNotifications((current) => current.map((n) => ({ ...n, read: true })));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Notifications could not be updated.");
-    }
-  }
 
   const keyOf = (transfer: Transfer) => `${transfer.debtorId}-${transfer.creditorId}`;
   // Amount typed for this debt (empty = everything that is left).
@@ -352,55 +308,6 @@ export default function Home() {
       {/* MESSAGES */}
       {error && <div className="bg-red-50 text-red-700 border border-red-200 p-4 rounded-lg">{error}</div>}
       {message && <div className="bg-emerald-50 text-emerald-700 border border-emerald-200 p-4 rounded-lg">{message}</div>}
-
-      {/* NOTIFICATIONS: what happened on your balances and repayments */}
-      {selectedGroup && groupLoaded && (
-        <section id="notifications" className="sw-panel p-6">
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-            <h3 className="text-xl font-bold">
-              Notifications
-              {unreadCount > 0 && (
-                <span className="ml-2 rounded-full bg-(--sw-sun) px-2 py-0.5 text-xs font-bold">{unreadCount} new</span>
-              )}
-            </h3>
-            {unreadCount > 0 && (
-              <button
-                type="button"
-                onClick={() => void markAllNotificationsRead()}
-                className="rounded-lg px-3 py-1 text-sm font-semibold hover:bg-(--sw-mint)"
-              >
-                Mark all as read
-              </button>
-            )}
-          </div>
-          {notifications.length === 0 ? (
-            <p className="text-(--sw-muted)">Nothing yet. You will be told here when an expense changes your balance or when a payment concerns you.</p>
-          ) : (
-            <>
-              <ul className="space-y-2">
-                {(showAllNotifications ? notifications : notifications.slice(0, 5)).map((n) => (
-                  <li
-                    key={n.id}
-                    className={`rounded-xl border p-3 ${n.read ? "" : "border-(--sw-sun) bg-(--sw-sun-soft)"}`}
-                  >
-                    <p className={n.read ? "" : "font-semibold"}>{notificationText(n)}</p>
-                    <p className="text-xs text-(--sw-muted) mt-1">{new Date(n.createdAt).toLocaleString("en-GB")}</p>
-                  </li>
-                ))}
-              </ul>
-              {notifications.length > 5 && (
-                <button
-                  type="button"
-                  onClick={() => setShowAllNotifications((v) => !v)}
-                  className="mt-3 text-sm font-semibold underline"
-                >
-                  {showAllNotifications ? "Show fewer" : `Show all (${notifications.length})`}
-                </button>
-              )}
-            </>
-          )}
-        </section>
-      )}
 
       {/* YOUR REPAYMENTS: depends on whether you owe money or are owed money */}
       {selectedGroup && groupLoaded && (
