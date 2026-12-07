@@ -60,6 +60,17 @@ npm install
 npm run dev                   # http://localhost:3000
 ```
 
+## Demo data
+
+With the backend running (for example `docker compose up`), fill an empty database with the demo data
+(accounts Sarah, Chloe and Ben, groups "Trip Milan" and "Flat Hannover", a few expenses):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\seed-demo.ps1
+```
+
+The logins are printed at the end. To start again: `docker compose down -v`, `docker compose up`, then run the script again.
+
 ## Tests and CI/CD
 
 - Backend: `cd backend` then `.\mvnw test` (tests use an in-memory H2 database).
