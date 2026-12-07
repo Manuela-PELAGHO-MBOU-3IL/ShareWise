@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { fetchGroups, type Group } from "@/lib/groups";
 import { readResponse } from "@/lib/http";
+import ActivityLog from "@/app/_components/ActivityLog";
 
 type NotificationItem = {
   id: string;
@@ -313,6 +314,8 @@ export default function NotificationsPage() {
           </>
         )}
       </section>
+
+      {groupId && <ActivityLog groupId={groupId} group={selectedGroup} />}
     </main>
   );
 }

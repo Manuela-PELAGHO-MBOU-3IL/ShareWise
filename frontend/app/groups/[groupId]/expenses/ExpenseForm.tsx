@@ -13,6 +13,7 @@ import {
   previewSplit,
   recordExpense,
 } from "@/lib/expenses";
+import { ConversionResult, convertCurrency, fetchSupportedCurrencies, formatRate } from "@/lib/currency";
 
 const METHODS: { value: SplitMethod; label: string; hint: string }[] = [
   { value: "EQUAL", label: "Equally", hint: "Everyone pays the same part." },
@@ -20,6 +21,9 @@ const METHODS: { value: SplitMethod; label: string; hint: string }[] = [
   { value: "PERCENTAGE", label: "Percent", hint: "The percentages must add up to 100 %." },
   { value: "WEIGHTED", label: "Weights", hint: "E.g. 2 for a couple, 1 for a single person." },
 ];
+
+// A positive amount with at most 2 decimals (same rule as the backend).
+const AMOUNT_PATTERN = /^\d{1,12}(\.\d{1,2})?$/;
 
 const inputClass =
   "w-full rounded-lg border border-(--sw-line) px-3 py-2.5 focus:border-(--sw-forest) focus:outline-2 focus:outline-(--sw-forest)";
@@ -44,7 +48,10 @@ export default function ExpenseForm({ group, expense, onSaved, onCancel }: Props
   const editing = expense !== null;
 
   const [description, setDescription] = useState(expense?.description ?? "");
-  const [amount, setAmount] = useState(text(expense?.amount));
+  // An expense entered in another currency is edited in that currency (what the user typed).
+  const [currency, setCurrency] = useState(expense?.original?.currency ?? group.currency);
+  const [amount, setAmount] = useState(text(expense?.original?.amount ?? expense?.amount));
+  const [supportedCodes, setSupportedCodes] = useState<string[]>([]);
   const [date, setDate] = useState(() => expense?.date ?? today());
 
   const [severalPayers, setSeveralPayers] = useState((expense?.payments.length ?? 1) > 1);
@@ -69,28 +76,82 @@ export default function ExpenseForm({ group, expense, onSaved, onCancel }: Props
     shares: Record<string, string> | null;
     error: string | null;
   } | null>(null);
+  // The conversion into the group currency is done by the currency module (backend), never in the browser.
+  const [conversionResult, setConversionResult] = useState<{
+    key: string;
+    data: ConversionResult | null;
+    error: string | null;
+  } | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+
+  // Another currency than the group's: converted when saved; one payer, no exact amounts.
+  const foreign = currency !== group.currency;
+  const severalPayersUsed = severalPayers && !foreign;
+  const currencyOptions = Array.from(new Set([group.currency, currency, ...supportedCodes]));
+
+  const amountValid = AMOUNT_PATTERN.test(amount.trim()) && Number(amount) > 0;
+  const conversionKey = `${amount.trim()}|${currency}`;
+  const conversionReady = foreign && amountValid;
+  const conversion = conversionReady && conversionResult?.key === conversionKey ? conversionResult : null;
+  const converted = conversion?.data ?? null;
+
+  // The amount the shares are computed on: always in the group currency.
+  const splitAmount = foreign ? (converted ? converted.result.toFixed(2) : "") : amount;
 
   const participants: ParticipantLine[] = members
     .filter((m) => included[m.id])
     .map((m) => ({ memberId: m.id, value: method === "EQUAL" ? null : values[m.id] || null }));
 
   // The shares are always computed by the backend (split-preview endpoint), never in the browser.
-  const previewKey = JSON.stringify([amount, method, participants]);
+  const previewKey = JSON.stringify([splitAmount, method, participants]);
   const previewReady =
-    Number(amount) > 0 &&
+    Number(splitAmount) > 0 &&
     participants.length > 0 &&
     (method === "EQUAL" || participants.every((p) => p.value !== null));
   const current = previewReady && previewResult?.key === previewKey ? previewResult : null;
   const preview = current?.shares ?? null;
   const previewError = current?.error ?? null;
 
+  // The currencies the currency module can convert.
+  useEffect(() => {
+    let cancelled = false;
+    fetchSupportedCurrencies()
+      .then((list) => {
+        if (!cancelled) setSupportedCodes(list.map((c) => c.code));
+      })
+      .catch(() => {
+        // The group currency stays selectable; the form works as before.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  // The amount in the group currency, shown under the amount and used for the preview of the shares.
+  useEffect(() => {
+    if (!conversionReady) return;
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      convertCurrency(amount.trim(), currency, group.currency)
+        .then((data) => {
+          if (!cancelled) setConversionResult({ key: conversionKey, data, error: null });
+        })
+        .catch((e: Error) => {
+          if (!cancelled) setConversionResult({ key: conversionKey, data: null, error: e.message });
+        });
+    }, 300);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [amount, currency, conversionKey, conversionReady, group.currency]);
+
   useEffect(() => {
     if (!previewReady) return;
     const controller = new AbortController();
     const timer = setTimeout(() => {
-      previewSplit(amount, group.currency, method, participants, controller.signal)
+      previewSplit(splitAmount, group.currency, method, participants, controller.signal)
         .then((shares) =>
           setPreviewResult({
             key: previewKey,
@@ -111,6 +172,14 @@ export default function ExpenseForm({ group, expense, onSaved, onCancel }: Props
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [previewKey, previewReady, group.currency]);
 
+  function changeCurrency(next: string) {
+    setCurrency(next);
+    // Exact amounts are only possible in the group currency.
+    if (next !== group.currency && method === "EXACT") {
+      changeMethod("EQUAL");
+    }
+  }
+
   function changeMethod(next: SplitMethod) {
     setMethod(next);
     // Weights start at 1 part each; other values are entered by the user.
@@ -122,13 +191,14 @@ export default function ExpenseForm({ group, expense, onSaved, onCancel }: Props
     setSubmitting(true);
     setFormError(null);
 
-    const payments: AmountLine[] = severalPayers
+    const payments: AmountLine[] = severalPayersUsed
       ? members.filter((m) => paid[m.id]?.trim()).map((m) => ({ memberId: m.id, amount: paid[m.id].trim() }))
       : [{ memberId: payer, amount: amount.trim() }];
 
     const input: ExpenseInput = {
       description,
       amount: amount.trim(),
+      currency,
       date,
       payments,
       splitMethod: method,
@@ -176,7 +246,7 @@ export default function ExpenseForm({ group, expense, onSaved, onCancel }: Props
       <div className="mt-4 grid grid-cols-[1fr_auto] gap-3">
         <div>
           <label htmlFor="expense-amount" className="block text-sm font-medium">
-            Amount ({group.currency})
+            Amount
           </label>
           <input
             id="expense-amount"
@@ -191,19 +261,55 @@ export default function ExpenseForm({ group, expense, onSaved, onCancel }: Props
           />
         </div>
         <div>
-          <label htmlFor="expense-date" className="block text-sm font-medium">
-            Date
+          <label htmlFor="expense-currency" className="block text-sm font-medium">
+            Currency
           </label>
-          <input
-            id="expense-date"
-            type="date"
-            className={`mt-1.5 ${inputClass}`}
-            value={date}
-            onChange={(e) => setDate(e.target.value)}
-            required
-          />
+          <select
+            id="expense-currency"
+            className={`mt-1.5 bg-white ${inputClass}`}
+            value={currency}
+            onChange={(e) => changeCurrency(e.target.value)}
+          >
+            {currencyOptions.map((code) => (
+              <option key={code} value={code}>
+                {code}
+              </option>
+            ))}
+          </select>
         </div>
       </div>
+
+      {foreign && (
+        <p className="mt-2 text-xs text-(--sw-muted)" aria-live="polite">
+          {conversion?.error ? (
+            <span className="text-(--sw-danger)">{conversion.error}</span>
+          ) : converted ? (
+            <>
+              ={" "}
+              <strong className="text-(--sw-forest)">{formatMoney(converted.result, group.currency)}</strong> · 1{" "}
+              {currency} = {formatRate(converted.rate)} {group.currency}.
+            </>
+          ) : amountValid ? (
+            "Converting..."
+          ) : (
+            `Enter an amount to see it in ${group.currency}.`
+          )}{" "}
+          The expense is recorded in {group.currency}
+          {editing ? ", converted again at the current rate" : ""}. One payer, no exact amounts.
+        </p>
+      )}
+
+      <label htmlFor="expense-date" className="mt-4 block text-sm font-medium">
+        Date
+      </label>
+      <input
+        id="expense-date"
+        type="date"
+        className={`mt-1.5 ${inputClass}`}
+        value={date}
+        onChange={(e) => setDate(e.target.value)}
+        required
+      />
 
       <fieldset className="mt-5">
         <div className="flex items-center justify-between">
@@ -211,14 +317,15 @@ export default function ExpenseForm({ group, expense, onSaved, onCancel }: Props
           <label className="flex items-center gap-2 text-sm text-(--sw-muted)">
             <input
               type="checkbox"
-              checked={severalPayers}
+              checked={severalPayersUsed}
+              disabled={foreign}
               onChange={(e) => setSeveralPayers(e.target.checked)}
               className="accent-(--sw-forest)"
             />
             Several payers
           </label>
         </div>
-        {severalPayers ? (
+        {severalPayersUsed ? (
           <ul className="mt-2 space-y-2">
             {members.map((m) => (
               <li key={m.id} className="grid grid-cols-[1fr_8rem] items-center gap-3">
@@ -262,7 +369,8 @@ export default function ExpenseForm({ group, expense, onSaved, onCancel }: Props
               role="radio"
               aria-checked={method === m.value}
               onClick={() => changeMethod(m.value)}
-              className={`rounded-md px-1 py-1.5 text-xs font-bold focus-visible:outline-2 focus-visible:outline-(--sw-forest) ${
+              disabled={m.value === "EXACT" && foreign}
+              className={`rounded-md px-1 py-1.5 text-xs font-bold focus-visible:outline-2 focus-visible:outline-(--sw-forest) disabled:cursor-not-allowed disabled:opacity-40 ${
                 method === m.value ? "bg-white text-(--sw-forest) shadow-sm" : "text-(--sw-muted) hover:text-(--sw-forest)"
               }`}
             >

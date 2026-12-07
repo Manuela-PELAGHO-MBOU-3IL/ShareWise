@@ -4,6 +4,7 @@ import com.sharewise.expenses.application.ExpenseNotFoundException;
 import com.sharewise.expenses.application.ExpenseService;
 import com.sharewise.expenses.application.port.in.ExpenseDetails;
 import com.sharewise.expenses.domain.Expense;
+import com.sharewise.expenses.domain.OriginalAmount;
 import com.sharewise.expenses.domain.Share;
 import com.sharewise.expenses.domain.SplitType;
 import com.sharewise.shared.GroupId;
@@ -110,8 +111,17 @@ public class ExpenseController {
     public record SplitResponse(String method, List<ParticipantRequest> participants) {
     }
 
+    // What the user typed when the expense was entered in another currency than the group's (otherwise null).
+    // rate: units of the group currency for 1 unit of this currency.
+    public record OriginalResponse(BigDecimal amount, String currency, BigDecimal rate) {
+        static OriginalResponse from(OriginalAmount o) {
+            return new OriginalResponse(o.amount().amount(), o.amount().currency().getCurrencyCode(), o.rate());
+        }
+    }
+
+    // amount and currency: the expense in the currency of the group, the one used for the balances.
     public record ExpenseResponse(String id, String groupId, String description, BigDecimal amount,
-                                  String currency, LocalDate date, long version,
+                                  String currency, OriginalResponse original, LocalDate date, long version,
                                   List<AmountLine> payments, SplitResponse split,
                                   List<AmountLine> shares, List<AmountLine> netAmounts) {
 
@@ -123,6 +133,7 @@ public class ExpenseController {
                     e.getDescription(),
                     e.getTotal().amount(),
                     e.getTotal().currency().getCurrencyCode(),
+                    e.getOriginal().map(OriginalResponse::from).orElse(null),
                     e.getDate(),
                     e.getVersion(),
                     e.getPayments().stream().map(p -> line(p.payer(), p.amount())).toList(),

@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ApiError, Group, fetchGroup } from "@/lib/groups";
 import { Expense, deleteExpense, fetchExpenses, formatMoney } from "@/lib/expenses";
+import { formatRate } from "@/lib/currency";
 import { Avatar } from "../../_components/Avatar";
 import ExpenseForm from "./ExpenseForm";
 
@@ -163,9 +164,17 @@ export default function ExpensesView() {
                               {formatDate(expense.date)} · Paid by {payers} · {METHOD_LABELS[expense.split.method]}
                             </p>
                           </div>
-                          <p className="sw-display text-xl font-bold tabular-nums">
-                            {formatMoney(expense.amount, expense.currency)}
-                          </p>
+                          <div className="text-right">
+                            <p className="sw-display text-xl font-bold tabular-nums">
+                              {formatMoney(expense.amount, expense.currency)}
+                            </p>
+                            {expense.original && (
+                              <p className="text-xs tabular-nums text-(--sw-muted)">
+                                {formatMoney(expense.original.amount, expense.original.currency)} · 1{" "}
+                                {expense.original.currency} = {formatRate(expense.original.rate)} {expense.currency}
+                              </p>
+                            )}
+                          </div>
                         </div>
 
                         {open && (

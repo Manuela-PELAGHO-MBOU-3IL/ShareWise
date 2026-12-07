@@ -4,9 +4,11 @@
 import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
 import { Group, createGroup, fetchGroups } from "@/lib/groups";
+import { CurrencyInfo, fetchSupportedCurrencies } from "@/lib/currency";
 import { AvatarStack } from "./_components/Avatar";
 
-const CURRENCIES = ["EUR", "USD", "GBP", "CHF"];
+// Used until the list of the currency module is loaded (or if it cannot be loaded).
+const DEFAULT_CURRENCIES: CurrencyInfo[] = [{ code: "EUR", name: "Euro" }];
 
 export default function GroupsPage() {
   const [groups, setGroups] = useState<Group[]>([]);
@@ -15,6 +17,8 @@ export default function GroupsPage() {
 
   const [name, setName] = useState("");
   const [currency, setCurrency] = useState("EUR");
+  const [currencies, setCurrencies] = useState<CurrencyInfo[]>(DEFAULT_CURRENCIES);
+  const [currencyError, setCurrencyError] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [lastCreatedId, setLastCreatedId] = useState<string | null>(null);
@@ -24,6 +28,11 @@ export default function GroupsPage() {
       .then(setGroups)
       .catch((e: Error) => setLoadError(e.message))
       .finally(() => setLoading(false));
+
+    // The currencies a group can use are the ones the currency module can convert.
+    fetchSupportedCurrencies()
+      .then(setCurrencies)
+      .catch(() => setCurrencyError(true));
   }, []);
 
   async function handleCreate(event: FormEvent<HTMLFormElement>) {
@@ -122,26 +131,26 @@ export default function GroupsPage() {
             required
           />
 
-          <fieldset className="mt-4">
-            <legend className="text-sm font-medium">Currency</legend>
-            <div className="mt-1.5 grid grid-cols-4 gap-1 rounded-lg bg-(--sw-forest-strong) p-1">
-              {CURRENCIES.map((code) => (
-                <button
-                  key={code}
-                  type="button"
-                  onClick={() => setCurrency(code)}
-                  aria-pressed={currency === code}
-                  className={`rounded-md py-1.5 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-(--sw-sun) ${
-                    currency === code
-                      ? "bg-(--sw-sun) text-(--sw-ink)"
-                      : "text-white/80 hover:text-white"
-                  }`}
-                >
-                  {code}
-                </button>
-              ))}
-            </div>
-          </fieldset>
+          <label className="mt-4 block text-sm font-medium" htmlFor="group-currency">
+            Currency
+          </label>
+          <select
+            id="group-currency"
+            className="mt-1.5 w-full rounded-lg border-0 bg-white px-3 py-2.5 text-(--sw-ink) focus:outline-3 focus:outline-(--sw-sun)"
+            value={currency}
+            onChange={(e) => setCurrency(e.target.value)}
+          >
+            {currencies.map((c) => (
+              <option key={c.code} value={c.code}>
+                {c.code} · {c.name}
+              </option>
+            ))}
+          </select>
+          <p className="mt-1.5 text-xs text-white/70">
+            {currencyError
+              ? "The list of currencies could not be loaded: only EUR is available for now."
+              : "Balances and settlements use this currency. An expense in another currency is converted for you."}
+          </p>
 
           {formError && (
             <p

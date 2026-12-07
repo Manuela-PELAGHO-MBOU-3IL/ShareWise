@@ -4,11 +4,13 @@ import com.sharewise.expenses.application.port.in.CorrectExpenseUseCase;
 import com.sharewise.expenses.application.port.in.DeleteExpenseUseCase;
 import com.sharewise.expenses.application.port.in.ExpenseDetails;
 import com.sharewise.expenses.application.port.in.RecordExpenseUseCase;
+import com.sharewise.expenses.application.port.out.CurrencyConversion;
 import com.sharewise.expenses.application.port.out.ExpenseRepository;
 import com.sharewise.expenses.application.port.out.GroupMembershipQuery;
 import com.sharewise.expenses.domain.Amounts;
 import com.sharewise.expenses.domain.Expense;
 import com.sharewise.expenses.domain.ExpenseId;
+import com.sharewise.expenses.domain.OriginalAmount;
 import com.sharewise.expenses.domain.Payment;
 import com.sharewise.expenses.domain.Share;
 import com.sharewise.expenses.domain.SplitMethod;
@@ -41,23 +43,25 @@ public class ExpenseService implements RecordExpenseUseCase, CorrectExpenseUseCa
 
     private final ExpenseRepository expenses;
     private final GroupMembershipQuery groups;
+    private final CurrencyConversion conversion;
     private final ApplicationEventPublisher events;
 
-    public ExpenseService(ExpenseRepository expenses, GroupMembershipQuery groups, ApplicationEventPublisher events) {
+    public ExpenseService(ExpenseRepository expenses, GroupMembershipQuery groups, CurrencyConversion conversion,
+                          ApplicationEventPublisher events) {
         this.expenses = expenses;
         this.groups = groups;
+        this.conversion = conversion;
         this.events = events;
     }
 
     @Override
     @Transactional
     public Expense recordExpense(GroupId groupId, ExpenseDetails details) {
-        Currency currency = currencyFor(groupId, details.currency());
-        Money total = Amounts.money(details.amount(), currency);
-        List<Payment> payments = toPayments(details, currency);
+        Priced priced = price(requireGroup(groupId), details);
         SplitMethod split = toSplitMethod(details);
 
-        Expense expense = Expense.record(groupId, details.description(), total, dateOf(details), payments, split);
+        Expense expense = Expense.record(groupId, details.description(), priced.total(), dateOf(details),
+                priced.payments(), split, priced.original());
         requireMembers(expense);
         expenses.save(expense);
 
@@ -69,10 +73,10 @@ public class ExpenseService implements RecordExpenseUseCase, CorrectExpenseUseCa
     @Transactional
     public Expense correctExpense(ExpenseId expenseId, ExpenseDetails details) {
         Expense expense = getActiveExpense(expenseId);
-        Currency currency = currencyFor(expense.getGroupId(), details.currency());
+        Priced priced = price(requireGroup(expense.getGroupId()), details);
 
-        expense.correct(details.description(), Amounts.money(details.amount(), currency), dateOf(details),
-                toPayments(details, currency), toSplitMethod(details));
+        expense.correct(details.description(), priced.total(), dateOf(details), priced.payments(),
+                toSplitMethod(details), priced.original());
         requireMembers(expense);
         expenses.save(expense);
 
@@ -123,16 +127,51 @@ public class ExpenseService implements RecordExpenseUseCase, CorrectExpenseUseCa
         return groups.groupCurrency(groupId).orElseThrow(() -> new ExpenseNotFoundException(groupId));
     }
 
-    // For now an expense is always in the currency of its group; foreign currencies
-    // come with the currency module (ExchangeRateProvider) in step 3 of the plan.
-    private Currency currencyFor(GroupId groupId, String requestedCurrency) {
-        Currency groupCurrency = requireGroup(groupId);
-        if (requestedCurrency != null && !requestedCurrency.isBlank()
-                && !parseCurrency(requestedCurrency).equals(groupCurrency)) {
-            throw new IllegalArgumentException("Expenses must be in the currency of the group ("
-                    + groupCurrency.getCurrencyCode() + ")");
+    /** The amounts of an expense in the currency of the group, plus what was typed if it was another currency. */
+    private record Priced(Money total, List<Payment> payments, OriginalAmount original) {
+    }
+
+    /**
+     * An expense is always stored in the currency of its group, because balances and settlements
+     * work in a single currency. If the user entered it in another currency, the total is converted
+     * with the currency module and the original amount and the rate are kept for information.
+     *
+     * To avoid rounding differences between the total, the payments and the shares, a foreign-currency
+     * expense has a single payer and cannot be split by exact amounts (percentages and weights
+     * do not depend on the currency).
+     */
+    private Priced price(Currency groupCurrency, ExpenseDetails details) {
+        Currency entered = details.currency() == null || details.currency().isBlank()
+                ? groupCurrency
+                : parseCurrency(details.currency());
+        if (entered.equals(groupCurrency)) {
+            return new Priced(Amounts.money(details.amount(), groupCurrency),
+                    toPayments(details, groupCurrency), null);
         }
-        return groupCurrency;
+
+        String from = entered.getCurrencyCode();
+        String to = groupCurrency.getCurrencyCode();
+        if (details.payments() == null || details.payments().size() != 1) {
+            throw new IllegalArgumentException("An expense in " + from + " needs a single payer. "
+                    + "Enter it in " + to + " (the currency of the group) to have several payers.");
+        }
+        if (details.splitMethod() == SplitType.EXACT) {
+            throw new IllegalArgumentException("An expense in " + from + " cannot be split by exact amounts. "
+                    + "Enter it in " + to + " (the currency of the group) or choose another split.");
+        }
+        Money enteredTotal = Amounts.money(details.amount(), entered);
+        Money enteredPayment = Amounts.money(details.payments().get(0).amount(), entered);
+        if (!enteredPayment.equals(enteredTotal)) {
+            throw new IllegalArgumentException(
+                    "The payments add up to " + enteredPayment + " but the expense is " + enteredTotal);
+        }
+
+        CurrencyConversion.Converted converted = conversion.convert(enteredTotal, groupCurrency);
+        if (!converted.result().isPositive()) {
+            throw new IllegalArgumentException(enteredTotal + " is too small to be converted into " + to);
+        }
+        List<Payment> payments = List.of(new Payment(details.payments().get(0).memberId(), converted.result()));
+        return new Priced(converted.result(), payments, new OriginalAmount(enteredTotal, converted.rate()));
     }
 
     private void requireMembers(Expense expense) {

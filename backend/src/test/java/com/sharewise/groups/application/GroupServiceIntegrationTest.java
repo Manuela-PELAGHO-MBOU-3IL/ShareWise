@@ -46,6 +46,16 @@ class GroupServiceIntegrationTest {
     }
 
     @Test
+    void theCurrencyOfAGroupMustBeOneTheCurrencyModuleCanConvert() {
+        assertEquals("USD", service.createGroup("Trip", "USD", "Alice").getCurrency().getCurrencyCode());
+
+        // KRW is a valid ISO code but has no exchange rate; XXX is not a currency at all.
+        assertThrows(IllegalArgumentException.class, () -> service.createGroup("Trip", "KRW", "Alice"));
+        assertThrows(IllegalArgumentException.class, () -> service.createGroup("Trip", "XXX1", "Alice"));
+        assertThrows(IllegalArgumentException.class, () -> service.createGroup("Trip", " ", "Alice"));
+    }
+
+    @Test
     void creatingAGroupPublishesGroupCreatedAndMemberJoined() {
         Group created = service.createGroup("Coloc", "EUR", "Alice");
 

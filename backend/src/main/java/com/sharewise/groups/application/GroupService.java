@@ -32,12 +32,14 @@ public class GroupService {
     private final GroupRepository groups;
     private final ApplicationEventPublisher events;
     private final ObjectProvider<MemberBalanceChecker> balanceChecker;
+    private final CurrencyCatalog currencies;
 
     public GroupService(GroupRepository groups, ApplicationEventPublisher events,
-                        ObjectProvider<MemberBalanceChecker> balanceChecker) {
+                        ObjectProvider<MemberBalanceChecker> balanceChecker, CurrencyCatalog currencies) {
         this.groups = groups;
         this.events = events;
         this.balanceChecker = balanceChecker;
+        this.currencies = currencies;
     }
 
     // ----- Creating and reading groups -----
@@ -48,9 +50,12 @@ public class GroupService {
     }
 
     // The creator's membership is linked to their account (null: a guest, used in tests).
+    // The group currency is mandatory: it is the currency of the balances and settlements of the group.
+    // It must be a currency the currency module can convert.
     @Transactional
     public Group createGroup(String name, String currencyCode, String creatorName, AccountId creatorAccount) {
         Group group = Group.create(name, currencyCode, creatorName, creatorAccount);
+        currencies.requireSupported(group.getCurrency());
         groups.save(GroupEntity.fromDomain(group));
 
         events.publishEvent(new GroupCreated(group.getId(), group.getName(), group.getCurrency().getCurrencyCode()));
