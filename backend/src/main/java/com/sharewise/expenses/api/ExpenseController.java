@@ -11,6 +11,8 @@ import com.sharewise.shared.GroupId;
 import com.sharewise.shared.MemberId;
 import com.sharewise.shared.Money;
 import com.sharewise.expenses.domain.ExpenseId;
+import com.sharewise.groups.application.GroupService;
+import com.sharewise.identity.application.CurrentAccount;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -19,6 +21,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -31,40 +34,56 @@ import java.util.Map;
 /**
  * REST endpoints of the expenses module (see the contract in the implementation plan).
  * Translates HTTP/JSON to use case calls; contains no business rules.
+ *
+ * Only members of a group can read or change its expenses: the logged-in account
+ * (set by the authentication filter) is checked against the groups module first.
  */
 @RestController
 public class ExpenseController {
 
     private final ExpenseService service;
+    private final GroupService groups;
 
-    public ExpenseController(ExpenseService service) {
+    public ExpenseController(ExpenseService service, GroupService groups) {
         this.service = service;
+        this.groups = groups;
     }
 
     @PostMapping("/groups/{groupId}/expenses")
-    public ResponseEntity<ExpenseResponse> recordExpense(@PathVariable String groupId,
+    public ResponseEntity<ExpenseResponse> recordExpense(@RequestAttribute(CurrentAccount.REQUEST_ATTRIBUTE) CurrentAccount me,
+                                                         @PathVariable String groupId,
                                                          @RequestBody ExpenseRequest request) {
+        requireMember(GroupId.of(groupId), me);
         Expense expense = service.recordExpense(GroupId.of(groupId), request.toDetails());
         return ResponseEntity.status(HttpStatus.CREATED).body(ExpenseResponse.from(expense));
     }
 
     @GetMapping("/groups/{groupId}/expenses")
-    public List<ExpenseResponse> listExpenses(@PathVariable String groupId) {
+    public List<ExpenseResponse> listExpenses(@RequestAttribute(CurrentAccount.REQUEST_ATTRIBUTE) CurrentAccount me,
+                                              @PathVariable String groupId) {
+        requireMember(GroupId.of(groupId), me);
         return service.listExpenses(GroupId.of(groupId)).stream().map(ExpenseResponse::from).toList();
     }
 
     @GetMapping("/expenses/{expenseId}")
-    public ExpenseResponse getExpense(@PathVariable String expenseId) {
-        return ExpenseResponse.from(service.getActiveExpense(ExpenseId.of(expenseId)));
+    public ExpenseResponse getExpense(@RequestAttribute(CurrentAccount.REQUEST_ATTRIBUTE) CurrentAccount me,
+                                      @PathVariable String expenseId) {
+        Expense expense = service.getActiveExpense(ExpenseId.of(expenseId));
+        requireMember(expense.getGroupId(), me);
+        return ExpenseResponse.from(expense);
     }
 
     @PutMapping("/expenses/{expenseId}")
-    public ExpenseResponse correctExpense(@PathVariable String expenseId, @RequestBody ExpenseRequest request) {
+    public ExpenseResponse correctExpense(@RequestAttribute(CurrentAccount.REQUEST_ATTRIBUTE) CurrentAccount me,
+                                          @PathVariable String expenseId, @RequestBody ExpenseRequest request) {
+        requireMemberOfExpenseGroup(ExpenseId.of(expenseId), me);
         return ExpenseResponse.from(service.correctExpense(ExpenseId.of(expenseId), request.toDetails()));
     }
 
     @DeleteMapping("/expenses/{expenseId}")
-    public ResponseEntity<Void> deleteExpense(@PathVariable String expenseId) {
+    public ResponseEntity<Void> deleteExpense(@RequestAttribute(CurrentAccount.REQUEST_ATTRIBUTE) CurrentAccount me,
+                                              @PathVariable String expenseId) {
+        requireMemberOfExpenseGroup(ExpenseId.of(expenseId), me);
         service.deleteExpense(ExpenseId.of(expenseId));
         return ResponseEntity.noContent().build();
     }
@@ -74,6 +93,16 @@ public class ExpenseController {
         List<Share> shares = service.previewSplit(request.amount(), request.currency(),
                 parseMethod(request.splitMethod()), toParticipantLines(request.participants()));
         return shares.stream().map(s -> new AmountLine(s.member().value(), s.amount().amount())).toList();
+    }
+
+    // ----- Access checks: 403 if the account is not in the group, 404 if the group does not exist -----
+
+    private void requireMember(GroupId groupId, CurrentAccount me) {
+        groups.memberIdOf(groupId, me.accountId());
+    }
+
+    private void requireMemberOfExpenseGroup(ExpenseId expenseId, CurrentAccount me) {
+        requireMember(service.getActiveExpense(expenseId).getGroupId(), me);
     }
 
     // ----- Error handling (the other errors are handled by the global ApiExceptionHandler) -----

@@ -1,6 +1,6 @@
 # ShareWise: PostgreSQL + Docker + CI/CD
 
-Copy these files into your ShareWise repository, keeping the same paths (do not replace the `.git` folder).
+Files involved in running ShareWise with PostgreSQL, Docker and the CI/CD pipeline:
 
 | File | Purpose |
 |---|---|
@@ -91,15 +91,3 @@ File: `.github/workflows/ci-cd.yml`. Your repository is hosted on GitHub, so the
 GitHub setup: nothing is required for pushing images (`GITHUB_TOKEN` is sufficient). If the push fails with a 403 error: **Settings → Actions → General → Workflow permissions → Read and write**.
 
 To use the published images, in `docker-compose.yml` replace `build: ./backend` with `image: ghcr.io/<owner>/<repo>-backend:latest` (and do the same for the frontend).
-
----
-
-## What was verified, and what was not
-
-Verified: TypeScript type-checking (`tsc --noEmit`) and `eslint` on the frontend (0 errors, 3 existing warnings about `window.location.assign`); JPA mapping compatibility with PostgreSQL (no H2-specific types and no reserved words used as column names).
-
-**Not executed** (no Docker, Maven Central, or network access in my environment): `mvn package`, `docker build`, `docker compose up`, `next build`, and the GitHub workflow. The first run on your machine is the actual test. If a step fails, send me the exact error message and I will fix the relevant file.
-
-## Exercises 8 to 10
-
-Your backend is already divided into modules (`identity`, `groups`, `expenses`, `balances`), with ports/adapters and domain events. This is a good starting point for “extracting services and communicating through messages”. Once you have chosen which module to extract (Balances is the natural candidate), I can prepare the service decomposition.
