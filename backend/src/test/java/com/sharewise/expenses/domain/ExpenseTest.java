@@ -135,4 +135,27 @@ class ExpenseTest {
         assertThrows(IllegalStateException.class, () -> expense.correct("Dinner", eur("90.00"), TODAY,
                 List.of(new Payment(ALICE, eur("90.00"))), new EqualSplit(List.of(ALICE))));
     }
+
+    @Test
+    void anExpenseKeepsTheAmountEnteredInAnotherCurrency() {
+        OriginalAmount original = new OriginalAmount(Money.of("108.00", "USD"), new java.math.BigDecimal("0.9259259259"));
+        Expense expense = Expense.record(GROUP, "Taxi", eur("100.00"), TODAY,
+                List.of(new Payment(ALICE, eur("100.00"))), new EqualSplit(List.of(ALICE, BEN)), original);
+
+        assertEquals(original, expense.getOriginal().orElseThrow());
+        assertEquals(eur("50.00"), expense.netAmounts().get(ALICE)); // balances only use the group currency
+
+        expense.correct("Taxi", eur("100.00"), TODAY, List.of(new Payment(ALICE, eur("100.00"))),
+                new EqualSplit(List.of(ALICE, BEN)));
+        assertTrue(expense.getOriginal().isEmpty());
+    }
+
+    @Test
+    void theOriginalAmountMustBeInAnotherCurrencyWithAPositiveRate() {
+        assertThrows(IllegalArgumentException.class, () -> Expense.record(GROUP, "Taxi", eur("100.00"), TODAY,
+                List.of(new Payment(ALICE, eur("100.00"))), new EqualSplit(List.of(ALICE)),
+                new OriginalAmount(eur("100.00"), java.math.BigDecimal.ONE)));
+        assertThrows(IllegalArgumentException.class,
+                () -> new OriginalAmount(Money.of("108.00", "USD"), java.math.BigDecimal.ZERO));
+    }
 }

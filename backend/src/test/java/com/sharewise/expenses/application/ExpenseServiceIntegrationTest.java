@@ -133,13 +133,63 @@ class ExpenseServiceIntegrationTest {
                 () -> expenses.recordExpense(groupId, aliceAdvances("90.00", alice, chloe)));
     }
 
+    private ExpenseDetails inDollars(String amount, SplitType split, PaymentLine... payers) {
+        return new ExpenseDetails("Taxi", new BigDecimal(amount), "USD", null,
+                List.of(payers), split,
+                List.of(new ParticipantLine(alice, split == SplitType.EXACT ? new BigDecimal(amount) : null)));
+    }
+
     @Test
-    void anExpenseMustUseTheCurrencyOfTheGroupAndAnExistingGroup() {
-        ExpenseDetails inDollars = new ExpenseDetails("Taxi", new BigDecimal("10.00"), "USD", null,
+    void anExpenseInAnotherCurrencyIsConvertedIntoTheCurrencyOfTheGroup() {
+        // Fixed demo rates: 1 EUR = 1.08 USD, so 108.00 USD = 100.00 EUR (rate 0.9259259259).
+        ExpenseDetails details = new ExpenseDetails("Taxi", new BigDecimal("108.00"), "USD", null,
+                List.of(new PaymentLine(alice, new BigDecimal("108.00"))), SplitType.EQUAL,
+                List.of(new ParticipantLine(alice, null), new ParticipantLine(ben, null)));
+
+        Expense expense = expenses.recordExpense(groupId, details);
+
+        assertEquals(Money.of("100.00", "EUR"), expense.getTotal());
+        assertEquals(Money.of("108.00", "USD"), expense.getOriginal().orElseThrow().amount());
+        assertEquals(0, new BigDecimal("0.9259259259").compareTo(expense.getOriginal().orElseThrow().rate()));
+        // The balances and the event only know the group currency.
+        assertEquals(0, new BigDecimal("50").compareTo(balanceOf(alice)));
+        assertEquals(0, new BigDecimal("-50").compareTo(balanceOf(ben)));
+        assertEquals(Money.of("50.00", "EUR"),
+                events.stream(ExpenseRecorded.class).findFirst().orElseThrow().netAmounts().get(alice));
+    }
+
+    @Test
+    void anExpenseInAnotherCurrencyCanBeCorrectedBackToTheGroupCurrency() {
+        Expense expense = expenses.recordExpense(groupId,
+                inDollars("108.00", SplitType.EQUAL, new PaymentLine(alice, new BigDecimal("108.00"))));
+
+        Expense corrected = expenses.correctExpense(expense.getId(), aliceAdvances("100.00", alice));
+
+        assertTrue(corrected.getOriginal().isEmpty());
+        assertEquals(Money.of("100.00", "EUR"), corrected.getTotal());
+    }
+
+    @Test
+    void anExpenseInAnotherCurrencyNeedsASinglePayerAndNoExactAmounts() {
+        assertThrows(IllegalArgumentException.class, () -> expenses.recordExpense(groupId,
+                inDollars("10.00", SplitType.EQUAL,
+                        new PaymentLine(alice, new BigDecimal("5.00")), new PaymentLine(ben, new BigDecimal("5.00")))));
+        assertThrows(IllegalArgumentException.class, () -> expenses.recordExpense(groupId,
+                inDollars("10.00", SplitType.EXACT, new PaymentLine(alice, new BigDecimal("10.00")))));
+        assertTrue(events.stream(ExpenseRecorded.class).findAny().isEmpty());
+    }
+
+    @Test
+    void anExpenseInAnUnsupportedCurrencyIsRefused() {
+        ExpenseDetails inWon = new ExpenseDetails("Taxi", new BigDecimal("10.00"), "KRW", null,
                 List.of(new PaymentLine(alice, new BigDecimal("10.00"))), SplitType.EQUAL,
                 List.of(new ParticipantLine(alice, null)));
 
-        assertThrows(IllegalArgumentException.class, () -> expenses.recordExpense(groupId, inDollars));
+        assertThrows(IllegalArgumentException.class, () -> expenses.recordExpense(groupId, inWon));
+    }
+
+    @Test
+    void anExpenseNeedsAnExistingGroup() {
         assertThrows(ExpenseNotFoundException.class,
                 () -> expenses.recordExpense(GroupId.of("unknown-group"), aliceAdvances("10.00", alice)));
     }

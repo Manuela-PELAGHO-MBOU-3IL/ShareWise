@@ -16,12 +16,21 @@ export type ParticipantLine = {
   value: string | number | null;
 };
 
+// What the user typed when the expense was entered in another currency than the group's.
+// rate: units of the group currency for 1 unit of this currency (frozen when the expense was recorded).
+export type OriginalAmount = {
+  amount: number;
+  currency: string;
+  rate: number;
+};
+
 export type Expense = {
   id: string;
   groupId: string;
   description: string;
-  amount: number;
+  amount: number; // in the currency of the group: the one used for the balances
   currency: string;
+  original: OriginalAmount | null; // null when entered in the currency of the group
   date: string;
   version: number;
   payments: AmountLine[];
@@ -33,6 +42,7 @@ export type Expense = {
 export type ExpenseInput = {
   description: string;
   amount: string;
+  currency: string; // the currency the amount is entered in (the group currency, or another one to convert)
   date: string;
   payments: AmountLine[];
   splitMethod: SplitMethod;

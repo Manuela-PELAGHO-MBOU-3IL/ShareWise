@@ -20,6 +20,7 @@ const items: Item[] = [
   { label: "Expenses", href: "/expenses", icon: "expenses" },
   { label: "Notifications", href: "/notifications", icon: "notifications" },
   { label: "Balances", href: "/", icon: "balance" },
+  { label: "Currency", href: "/currency", icon: "currency" },
 ];
 
 const STANDALONE_PAGES = ["/login", "/register", "/invite"];
@@ -124,7 +125,9 @@ function AppShellContent({ children }: { children: ReactNode }) {
             const active =
               item.icon === "notifications"
                 ? pathname.startsWith("/notifications")
-                : item.icon === "balance"
+                : item.icon === "currency"
+                  ? pathname.startsWith("/currency")
+                  : item.icon === "balance"
                   ? pathname === "/"
                   : item.icon === "groups"
                     ? pathname.startsWith("/groups") && !isExpensesPage
@@ -224,6 +227,13 @@ function NavIcon({ name }: { name: string }) {
         <svg {...common}>
           <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
           <path d="M10 21h4" />
+        </svg>
+      );
+
+    case "currency":
+      return (
+        <svg {...common}>
+          <path d="M17 3l4 4-4 4M21 7H8M7 21l-4-4 4-4M3 17h13" />
         </svg>
       );
 

@@ -2,6 +2,7 @@ package com.sharewise.expenses.infrastructure.persistence;
 
 import com.sharewise.expenses.domain.Expense;
 import com.sharewise.expenses.domain.ExpenseId;
+import com.sharewise.expenses.domain.OriginalAmount;
 import com.sharewise.expenses.domain.Payment;
 import com.sharewise.expenses.domain.SplitMethod;
 import com.sharewise.expenses.domain.SplitType;
@@ -32,6 +33,8 @@ import java.util.Map;
 /**
  * Database model of an expense. Kept apart from the domain class, so the domain stays plain Java.
  * The shares are not stored: they are recomputed from the split method when the expense is loaded.
+ * The three "original" columns are filled only when the expense was entered in another currency
+ * than the group's (they stay null otherwise, and for expenses recorded before this feature).
  */
 @Entity
 @Table(name = "expenses")
@@ -52,6 +55,15 @@ public class ExpenseEntity {
 
     @Column(nullable = false, length = 3)
     private String currency;
+
+    @Column(name = "original_amount", precision = 19, scale = 2)
+    private BigDecimal originalAmount;
+
+    @Column(name = "original_currency", length = 3)
+    private String originalCurrency;
+
+    @Column(name = "exchange_rate", precision = 19, scale = 10)
+    private BigDecimal exchangeRate;
 
     @Column(name = "expense_date", nullable = false)
     private LocalDate date;
@@ -90,6 +102,9 @@ public class ExpenseEntity {
         this.description = expense.getDescription();
         this.amount = expense.getTotal().amount();
         this.currency = expense.getTotal().currency().getCurrencyCode();
+        this.originalAmount = expense.getOriginal().map(o -> o.amount().amount()).orElse(null);
+        this.originalCurrency = expense.getOriginal().map(o -> o.amount().currency().getCurrencyCode()).orElse(null);
+        this.exchangeRate = expense.getOriginal().map(OriginalAmount::rate).orElse(null);
         this.date = expense.getDate();
         this.splitMethod = expense.getSplitMethod().type();
         this.version = expense.getVersion();
@@ -129,8 +144,12 @@ public class ExpenseEntity {
             }
         }
 
+        OriginalAmount original = originalCurrency == null
+                ? null
+                : new OriginalAmount(new Money(originalAmount, Currency.getInstance(originalCurrency)), exchangeRate);
+
         return Expense.restore(ExpenseId.of(id), GroupId.of(groupId), description, new Money(amount, cur), date,
-                domainPayments, SplitMethod.of(splitMethod, members, values), version, deleted);
+                domainPayments, SplitMethod.of(splitMethod, members, values), original, version, deleted);
     }
 
     @Embeddable
